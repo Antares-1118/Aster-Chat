@@ -1,8 +1,11 @@
 package filter
 
 import (
+	"bufio"
 	"log"
 	"os"
+	"regexp"
+	"strings"
 
 	"github.com/importcjj/sensitive"
 )
@@ -53,4 +56,45 @@ func InitFilter(dictFilePath string) {
 	_filter = &filter{
 		filter: f,
 	}
+}
+
+func OverwriteDict(dictFilePath string) error {
+	file, err := os.Open(dictFilePath)
+	if err != nil {
+		log.Fatal(err)
+		return err
+	}
+	re := regexp.MustCompile(`\p{Han}+`)
+	newContext := ""
+	kwMp := make(map[string]struct{}, 0)
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		line := scanner.Text()
+		line = strings.Trim(line, " ")
+		//去重
+		if _, ok := kwMp[line]; ok {
+			continue
+		}
+		kwMp[line] = struct{}{}
+		match := re.FindString(line)
+		if match == "" {
+			newContext += " " + line + " \n"
+		} else {
+			newContext += line + "\n"
+		}
+	}
+	newContext = strings.Trim(newContext, "\n")
+	file.Close()
+	file, err = os.OpenFile(dictFilePath, os.O_TRUNC|os.O_CREATE|os.O_WRONLY, 0644)
+	defer file.Close()
+	if err != nil {
+		log.Fatal(err)
+		return err
+	}
+	_, err = file.WriteString(newContext)
+	if err != nil {
+		log.Fatal(err)
+		return err
+	}
+	return err
 }
