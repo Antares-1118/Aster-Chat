@@ -14,7 +14,7 @@ go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.2                   
 ```
 3.编译.proto文件
 ```
-protoc.exe --go_out=. --go_opt paths=source_relative .\proto\filter.proto               #编译message
+protoc.exe --go_out=. --go_opt paths=source_relative .\proto\filter.proto               #编译message, --go_out= 控制输出目录, --go_opt 控制生成文件的路径格式
 protoc.exe --go-grpc_out=. --go-grpc_opt paths=source_relative .\proto\filter.proto     #编译service
 go mod tidy                                                                             #对齐依赖
 ```
@@ -26,3 +26,30 @@ go get github.com/importcjj/sensitive
 ```
 go get github.com/sirupsen/logrus
 ```
+
+# keywords-filter服务启动方法
+```
+1.初始化敏感词字典
+go run .\filter-server\main.go --format --dict <dict path> #--dict指定字典位置,默认使用\filter\dict.txt
+
+2.启动服务
+go run .\filter-server\main.go  --config <config> --dict <dict path> #--config指定配置文件位置,默认\filter\dev.config.yaml
+```
+
+# ai-chat-service环境搭建
+1.编译.proto文件
+```
+protoc.exe --go_out=. --go_opt paths=source_relative .\proto\chat.proto               #编译message
+protoc.exe --go-grpc_out=. --go-grpc_opt paths=source_relative .\proto\chat.proto     #编译service
+go mod tidy                                                                             #对齐依赖
+```
+
+# 如何实现一个grpc服务
+以FilterService为例:
+1. 定义协议：在 .proto 中声明 Filter 服务和请求、响应。
+2. 生成代码：生成 proto.FilterServer 接口等 Go 代码。
+3. 写过滤功能：定义 filter.IFilter，并实现敏感词过滤。
+4. 定义服务结构体：filterService 持有一个 filter.IFilter 字段。
+5. 实现服务方法：为 *filterService 实现 Validate、FindAll 等接口要求的方法。
+6. 写 NewFilterService：接收过滤实例，创建结构体，以 proto.FilterServer 类型返回。
+7. 在 main 中组装：初始化过滤器 → 调用 NewFilterService → 注册到 gRPC

@@ -21,15 +21,20 @@ type filter struct {
 	filter *sensitive.Filter
 }
 
-func (f *filter) Validate(text string) (bool, string) {
+func (f *filter) Validate(text string) (bool, string) { //验证内容是否ok, 如果含有敏感词, 则返回false和第一个敏感词
 	//将接收者f绑定到filter结构体, f是指向实例的指针, 通过 f 访问结构体内部字段 f.filter,调用底层敏感库方法
+	text = " " + strings.Trim(text, " ") + " " //strings.Trim()去掉text首尾空格, 然后前后各加一个空格, 以匹配词库中带空格的词条
 	ok, word := f.filter.Validate(text)
 	return ok, word
 }
 
-func (f *filter) FindAll(text string) []string {
+func (f *filter) FindAll(text string) []string { //查找内容中的全部敏感词, 以数组返回
 	//将接收者f绑定到filter结构体, f是指向实例的指针, 通过 f 访问结构体内部字段 f.filter,调用底层敏感库方法
+	text = " " + strings.Trim(text, " ") + " "
 	list := f.filter.FindAll(text)
+	for i := 0; i < len(list); i++ {
+		list[i] = strings.Trim(list[i], " ")
+	}
 	return list
 }
 
