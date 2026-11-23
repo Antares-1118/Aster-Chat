@@ -48,10 +48,10 @@ mysql:
 dependOn:
   sensitive:
     address: "localhost:50053"
-    accessToken: "ang1chubdev1ozhome256487d22sapguuv1ozhom"
+    accessToken: "iojaeohgiojaeohgiojaeohgiojaeohg"
   keywords:
     address: "localhost:50054"
-    accessToken: "ang1chubdev1ozhome256487d22sapguuv1ozhom"
+    accessToken: "iojaeohgiojaeohgiojaeohgiojaeohg"
   tokenizer:
     address: "http://192.168.239.161:3002"
 vectorDB:
