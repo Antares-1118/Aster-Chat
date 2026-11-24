@@ -1,3 +1,2 @@
-/keywords-filter/proto/*.pb.go
-/keywords-filter/proto/*_grpc.pb.go
+kvstore/
 /11.4-ai-chat
