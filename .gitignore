@@ -1,2 +1,3 @@
 /keywords-filter/proto/*.pb.go
 /keywords-filter/proto/*_grpc.pb.go
+/11.4-ai-chat

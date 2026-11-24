@@ -64,7 +64,7 @@ func (s *chatService) ChatCompletion(ctx context.Context, in *proto.ChatCompleti
 			if err != nil {
 				s.log.Error(err)
 			} else {
-				record, err := s.data.GetById()
+				record, err := s.data.GetById(id)
 				if err != nil {
 					s.log.Error(err)
 				} else {
@@ -94,7 +94,7 @@ func (s *chatService) ChatCompletion(ctx context.Context, in *proto.ChatCompleti
 	}
 	go func() {
 		reqContext := &chat_context.ChatMessage{
-			ID:      in.id,
+			ID:      in.Id,
 			PID:     in.Pid,
 			Message: currMessage,
 			Tokens:  currTokens,
@@ -105,7 +105,7 @@ func (s *chatService) ChatCompletion(ctx context.Context, in *proto.ChatCompleti
 			return
 		}
 		resContext := &chat_context.ChatMessage{
-			ID:      resp.id,
+			ID:      resp.ID,
 			PID:     reqContext.ID,
 			Message: resp.Choices[0].Message,
 			Tokens:  resp.Usage.CompletionTokens,
@@ -118,15 +118,15 @@ func (s *chatService) ChatCompletion(ctx context.Context, in *proto.ChatCompleti
 	}()
 	go func() {
 		//保存到数据库
-		s.busMetrics.QuestionsTotalCounter.Inc()
+		// s.busMetrics.QuestionsTotalCounter.Inc()
 		records := &data.ChatRecord{
 			UserMsg:         in.Message,
 			UserMsgTokens:   currTokens,
 			UserMsgKeywords: keywords,
-			AIMsg:           completionContent,
-			AIMsgTokens:     resultTokens,
-			ReqTokens:       tokens,
-			CreateAt:        time.Now().Unix(),
+			//AIMsg:           completionContent,
+			//AIMsgTokens:     resultTokens,
+			ReqTokens: tokens,
+			CreateAt:  time.Now().Unix(),
 		}
 		err := s.data.Add(records)
 		if err != nil {
@@ -135,7 +135,7 @@ func (s *chatService) ChatCompletion(ctx context.Context, in *proto.ChatCompleti
 		}
 
 		//保存到向量数据库
-		if len(keywords > 0) {
+		if len(keywords) > 0 {
 			list := []*vector_data.ChatRecord{
 				{
 					ID: strconv.FormatInt(records.ID, 10),
@@ -189,7 +189,7 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 				return err
 			}
 		}
-		err = stream.Send(startRes)
+		err = stream.Send(endRes)
 		if err != nil {
 			s.log.Error(err)
 			return err
@@ -201,7 +201,7 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 	keywords := app.keywords(in)
 
 	if len(keywords) > 0 {
-		s.busMetrics.KeywordsQuestionsTotalCounter.Inc()
+		//s.busMetrics.KeywordsQuestionsTotalCounter.Inc()
 		idStr, score, err := s.vectorData.QueryData(context.Background(), map[string][]string{"keywords": {strings.Join(keywords, ",")}})
 		if err != nil {
 			s.log.Error(err)
@@ -245,7 +245,7 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 	req, tokens, currTokens, currMessage, err := app.buildChatCompletionRequest(in, false)
 	chatStream, err := client.CreateChatCompletionStream(stream.Context(), req)
 	if err != nil {
-		s.busMetrics.ErrQuestionsTotalCounter.Inc()
+		//s.busMetrics.ErrQuestionsTotalCounter.Inc()
 		s.log.Error(err)
 		return err
 	}
@@ -293,7 +293,7 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 	}
 	resultTokens, err := tokenizer.GetTokens(&resultMessage, model)
 	if err != nil {
-		s.busMetrics.ErrQuestionsTotalCounter.Inc()
+		//s.busMetrics.ErrQuestionsTotalCounter.Inc()
 		s.log.Error(err)
 		return err
 	}
@@ -323,7 +323,7 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 		}
 	}()
 	go func() {
-		s.busMetrics.QuestionsTotalCounter.Inc()
+		//s.busMetrics.QuestionsTotalCounter.Inc()
 		records := &data.ChatRecord{
 			UserMsg:         in.Message,
 			UserMsgTokens:   currTokens,
@@ -355,5 +355,5 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 			}
 		}
 	}()
-
+	return nil
 }

@@ -53,3 +53,31 @@ go mod tidy                                                                     
 5. 实现服务方法：为 *filterService 实现 Validate、FindAll 等接口要求的方法。
 6. 写 NewFilterService：接收过滤实例，创建结构体，以 proto.FilterServer 类型返回。
 7. 在 main 中组装：初始化过滤器 → 调用 NewFilterService → 注册到 gRPC
+
+
+# 开源chat后端
+1.下载后端代码
+```
+git clone https://github.com/Arvintian/chatgpt-web.git
+```
+
+# web前端
+编译
+```
+cd ai-chat-web
+pnpm bootstrap
+pnpm run build-only #打包构建
+```
+
+# tokenizer
+1.镜像构建
+```
+sudo docker build -t 192.168.175.130:5000/2404/tokenizer:1.0.0 .
+```
+2.服务启动
+```
+docker service create --name 2404-tokenizer \
+-p 3002:3002 --replicas 2 \
+--with-registry-auth \
+192.168.175.130:5000/2404/tokenizer:1.0.0
+```

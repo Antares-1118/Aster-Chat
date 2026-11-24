@@ -11,6 +11,7 @@ import (
 	keywords_proto "ai-chat-service/services/keywords-filter/proto"
 	"ai-chat-service/services/tokenizer"
 	"context"
+	"fmt"
 	"time"
 	"uuid"
 
@@ -88,9 +89,9 @@ func (s *chatService) newApp(in *proto.ChatCompletionRequest, contextCache chat_
 		}
 	}
 	return &app{
-		openaiConf: conf,
-		log:        s.log,
-		//TODO 内容的上下文对象
+		openaiConf:   conf,
+		log:          s.log,
+		contextCache: contextCache,
 	}
 
 }
@@ -118,7 +119,7 @@ func (a *app) sensitive(in *proto.ChatCompletionRequest) (ok bool, msg string, e
 	conn := pool.Get()
 	defer pool.Put(conn)
 	accessToken := config.GetConfig().DependOn.Sensitive.AccessToken
-	client := keywords_proto.NewFilterClient()
+	client := keywords_proto.NewFilterClient(conn)
 	ctx := services.AppendBearerTokenToContext(context.Background(), accessToken)
 	req := &keywords_proto.FilterReq{
 		Text: in.Message,
@@ -220,6 +221,7 @@ func (a *app) getContext(id string) []*chat_context.ChatMessage {
 
 func (a *app) saveContext(value *chat_context.ChatMessage) error {
 	err := a.contextCache.Set(value.ID, value, a.openaiConf.ContextTTL)
+	fmt.Println(value.ID)
 	if err != nil {
 		a.log.Error(err)
 		return err

@@ -12,7 +12,7 @@ type ChatMessage struct {
 	//消息内容
 	Message openai.ChatCompletionMessage `json:"message"`
 	//该消息的token数
-	Tokens int `json:"pid,omitempty"`
+	Tokens int `json:"tokens,omitempty"`
 }
 
 type ContextCache interface {

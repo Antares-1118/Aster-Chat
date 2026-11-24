@@ -37,11 +37,11 @@ chat:
   # 上下文消息条数
   context_len: 4
 redis:
-  host: "192.168.239.161"
+  host: "192.168.175.130"
   port: 6379
-  pwd: "123456"
+  pwd: ""
 mysql:
-  dsn: "root:123456@tcp(192.168.239.161:3306)/ai_chat?collation=utf8mb4_unicode_ci&charset=utf8mb4"
+  dsn: "hjz:123456@tcp(192.168.175.130:3306)/ai_chat?charset=utf8mb4&parseTime=true&loc=Asia%2FShanghai"
   maxLifeTime: 3600
   maxOpenConn: 10
   maxIdleConn: 10
@@ -53,7 +53,7 @@ dependOn:
     address: "localhost:50054"
     accessToken: "iojaeohgiojaeohgiojaeohgiojaeohg"
   tokenizer:
-    address: "http://192.168.239.161:3002"
+    address: "http://192.168.175.130:3002"
 vectorDB:
   # 访问地址
   url: "http://lb-4u4r1fk4-1ys6gv3rpmdan420.clb.ap-guangzhou.tencentclb.com:60000"

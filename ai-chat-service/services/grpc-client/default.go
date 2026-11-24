@@ -4,6 +4,7 @@ import (
 	"ai-chat-service/pkg/log"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 type ServiceClient interface {
@@ -23,5 +24,6 @@ func (c *DefaultClient) GetPool(addr string) ClientPool {
 
 func (c *DefaultClient) getOptions() []grpc.DialOption {
 	opts := make([]grpc.DialOption, 0)
+	opts = append(opts, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	return opts
 }
