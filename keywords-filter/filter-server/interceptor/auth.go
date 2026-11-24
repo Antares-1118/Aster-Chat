@@ -12,7 +12,7 @@ import (
 
 func UnaryAuthInterceptor(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (resp any, err error) {
 	if info.FullMethod != "/grpc.health.v1.Health/Check" {
-		err := oauth2Vaild(ctx)
+		err = oauth2Vaild(ctx)
 		if err != nil {
 			return nil, err // 鉴权失败，阻断，把错误抛出去
 		}
@@ -25,7 +25,7 @@ func oauth2Vaild(ctx context.Context) error { //从 gRPC 入站 ctx 取出 metad
 	if !ok {
 		return zerror.NewByMsg("元数据获取失败")
 	}
-	authorzation := md["authorzation"]
+	authorzation := md["authorization"]
 	if len(authorzation) < 1 {
 		return zerror.NewByMsg("元数据获取失败") //zerror会把错误包装成项目自定义的 ZError
 	}
