@@ -1,0 +1,125 @@
+version: "3.8"
+seervices: 
+  tokenizer:
+    image: 192.168.175.130:5000/chat/tokenizer:1.0.0
+    enviroment:
+      PORT: 3002
+    deploy:
+      mode: replicated
+      replicas: 2
+      endpoint_mode: vip
+      update_config:
+        parallelism: 2
+        order: start-first
+    command: ["sh","-c","nuxt --port 3002 --module tokenizer.py --workers 2"]
+  keywords:
+    image: 192.168.175.130:5000/chat/keywords-filter:1.0.0
+    deploy:
+      mode: replicated
+      replicas: 2
+      endpoint_mode: vip
+      update_config:
+        parallelism: 2
+        order: start-first
+      rollback_config:
+        parallelism: 2
+        order: start-first
+      health_check:
+        test: ["CMD", "grpc_health_probe","-address=:50051"]
+        interval: 5s
+        timeout: 1s
+        retries: 3
+        start_period: 1s
+      configs:
+        - sources: chat-keywords-conf
+          target: /app/config.yaml
+        - sources: chat-keywords-dict
+          target: /app/dict.txt
+  sensitive:
+    image: 192.168.175.130:5000/chat/keywords-filter:1.0.0
+    deploy:
+      mode: replicated
+      replicas: 2
+      endpoint_mode: vip
+      update_config:
+        parallelism: 2
+        order: start-first
+      rollback_config:
+        parallelism: 2
+        order: start-first
+    entrypoint: ["./keywords-filter"]
+    command: ["--config=config.yaml","--dict=dict.txt"]
+    health_check:
+      test: ["CMD", "grpc_health_probe","-address=:50051"]
+      interval: 5s
+      timeout: 1s
+      retries: 3
+      start_period: 1s
+    configs:
+      - sources: chat-sensitive-conf
+        target: /app/config.yaml
+      - sources: chat-sensitive-dict
+        target: /app/dict.txt
+  
+  ai-chat-service:
+    image: 192.168.175.130:5000/chat/ai-chat-service:1.0.0
+    deploy:
+      mode: replicated
+      replicas: 2
+      endpoint_mode: vip
+      update_config:
+        parallelism: 2
+        order: start-first
+      rollback_config:
+        parallelism: 2
+        order: start-first
+    entrypoint: ["./ai-chat-service"]
+    command: ["--config=config.yaml"]
+    health_check:
+      test: ["CMD", "grpc_health_probe","-address=:50051"]
+      interval: 5s
+      timeout: 1s
+      retries: 3
+      start_period: 1s
+    configs:
+      - sources: chat-ai-chat-service-conf
+        target: /app/config.yaml
+  ai-chat-backend:
+    image: 192.168.175.130:5000/chat/ai-chat-backend:1.0.0
+    ports: 
+      - "7080:80"
+    deploy:
+      mode: replicated
+      replicas: 2
+      endpoint_mode: vip
+      update_config:
+        parallelism: 2
+        order: start-first
+      rollback_config:
+        parallelism: 2
+        order: start-first
+    entrypoint: ["./ai-chat-backend"]
+    command: ["--config=config.yaml","--dict=dict.txt"]
+    health_check:
+      test: ["CMD", "curl","http://localhost/api/health"]
+      interval: 5s
+      timeout: 1s
+      retries: 3
+    start_period: 1s
+    configs:
+      - sources: chat-ai-chat-backend-conf
+        target: /app/config.yaml
+configs: 
+  chat-keywords-conf:
+    file: ./configs/keywords.yaml
+  chat-keywords-dict:
+    file: ./configs/keywords-dict.txt 
+  chat-sensitive-conf:
+    file: ./configs/sensitive.yaml
+  chat-sensitive-dict:
+    file: ./configs/sensitive-dict.txt
+  chat-ai-chat-service-conf:
+    file: ./configs/ai-chat-service.yaml
+  chat-ai-chat-backend-conf:
+    file: ./configs/ai-chat-backend.yaml
+
