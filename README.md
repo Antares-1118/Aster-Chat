@@ -1,5 +1,76 @@
 # Ai-Assistant
 
+# 服务部署
+
+## OpenAI 接口模拟服务
+1.docker镜像构建
+```
+cd mock-openai-api
+docker build -t chat/mock-openai-api:1.0.0 .
+```
+2.启动镜像服务
+```
+docker run -d -p 8083:8083 --name chat-mock-openai-api chat/mock-openai-api:1.0.0
+```
+## 代理服务
+1.docker镜像构建
+```
+cd openai-api-proxy
+docker build -t chat/openai-api-proxy:1.0.0 .
+```
+2.启动镜像服务
+```
+docker run -d -p 8084:8084 --name chat-openai-api-proxy chat/openai-api-proxy:1.0.0
+```
+## 注册中心
+1.docker镜像拉取
+```
+docker pull swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/registry:2
+docker tag swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/registry:2 registry:2
+```
+2.启动注册中心
+```
+docker run -d -p 5000:5000 --restart=always --name registry \
+-v /data/registry:/var/lib/registry \
+registry:2
+```
+## 构建docker镜像并推送至私有仓库
+```
+cd tokenizer
+docker build -t 192.168.175.130:5000/chat/tokenizer:1.0.0 .
+docker push 192.168.175.130:5000/chat/tokenizer:1.0.0
+
+cd keywords-filter
+docker build -t 192.168.175.130:5000/chat/keywords-filter:1.0.0 .
+docker push 192.168.175.130:5000/chat/keywords-filter:1.0.0
+
+cd ai-chat-service
+docker build -t 192.168.175.130:5000/chat/ai-chat-service:1.0.0 .
+docker push 192.168.175.130:5000/chat/ai-chat-service:1.0.0
+
+cd ai-chat-backend
+docker build -t 192.168.175.130:5000/chat/ai-chat-backend:1.0.0 .
+docker push 192.168.175.130:5000/chatai-chat-backend:1.0.0
+```
+## 使用compose.yaml一次性部署服务
+```
+cd ai-chat-stack
+docker stack deploy -c  compose.yaml ai-chat-stac
+```
+
+
+
+
+
+
+
+
+
+
+
+
+<details>
+<summary>开发时环境搭建</summary>
 # keywords-filter环境搭建
 
 1.下载protoc编译器
@@ -81,3 +152,4 @@ docker service create --name 2404-tokenizer \
 --with-registry-auth \
 192.168.175.130:5000/2404/tokenizer:1.0.0
 ```
+</details>
