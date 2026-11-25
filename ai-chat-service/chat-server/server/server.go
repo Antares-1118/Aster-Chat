@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"uuid"
+	"github.com/google/uuid"
 
 	"github.com/golang/protobuf/jsonpb"
 	"github.com/sashabaranov/go-openai"

@@ -14,6 +14,7 @@ import (
 	"flag"
 	"fmt"
 	"net"
+	_ "time/tzdata" // Embed timezone data for minimal runtime images.
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"

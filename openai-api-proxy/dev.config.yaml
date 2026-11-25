@@ -8,7 +8,7 @@ chat:
   api_keys:
   - "ey84prEhw5u43780yjr3dDngKiejh7ksSdkFs8nth0y5nr9i2940"
   # 接口地址
-  base_url: "http://localhost:8083/v1"
+  base_url: "http://192.168.175.130:8083/v1"
 log:
   # panic,fatal,error,warn,warning,info,debug,trace
   level: "info"
