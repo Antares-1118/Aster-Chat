@@ -1,6 +1,7 @@
 # Ai-Assistant
 
 # 服务部署
+OpenAI 接口模拟服务和代理服务不依赖项目内部的Redis、MySQL等基础设施, 可单独部署, 其他服务耦合性强, 可以将其打包成docker镜像后, 推送至注册中心, 务通过 ai-chat-stack/compose.yaml 统一部署
 
 ## OpenAI 接口模拟服务
 1.docker镜像构建
@@ -55,7 +56,7 @@ docker push 192.168.175.130:5000/chatai-chat-backend:1.0.0
 ## 使用compose.yaml一次性部署服务
 ```
 cd ai-chat-stack
-docker stack deploy -c  compose.yaml ai-chat-stac
+docker stack deploy -c  compose.yaml ai-chat-stack
 ```
 
 
