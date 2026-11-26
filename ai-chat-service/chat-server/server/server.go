@@ -14,12 +14,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
 	"github.com/google/uuid"
 
 	"github.com/golang/protobuf/jsonpb"
 	"github.com/sashabaranov/go-openai"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
 type chatService struct {
@@ -115,6 +114,11 @@ func (s *chatService) ChatCompletion(ctx context.Context, in *proto.ChatCompleti
 			s.log.Error(err)
 			return
 		}
+		err = app.saveContext_All(reqContext, resContext)
+		if err != nil {
+			s.log.Error(err)
+			return
+		}
 	}()
 	go func() {
 		//保存到数据库
@@ -152,14 +156,6 @@ func (s *chatService) ChatCompletion(ctx context.Context, in *proto.ChatCompleti
 		}
 	}()
 	return res, err
-
-	//向量数据库访问
-	//构建请求
-	//响应结果构建
-	//访问openAI-api
-	//上下文保存
-	//数据持久化
-	return nil, status.Errorf(codes.Unimplemented, "method ChatCompletion not implemented")
 }
 func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stream proto.Chat_ChatCompletionStreamServer) error {
 	redisContextCache := chat_context.NewRedisCache()

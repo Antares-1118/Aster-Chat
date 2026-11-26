@@ -13,6 +13,7 @@ import (
 	"context"
 	"fmt"
 	"time"
+
 	"github.com/google/uuid"
 
 	"github.com/sashabaranov/go-openai"
@@ -221,7 +222,16 @@ func (a *app) getContext(id string) []*chat_context.ChatMessage {
 
 func (a *app) saveContext(value *chat_context.ChatMessage) error {
 	err := a.contextCache.Set(value.ID, value, a.openaiConf.ContextTTL)
-	fmt.Println(value.ID)
+	if err != nil {
+		a.log.Error(err)
+		return err
+	}
+	return nil
+}
+
+func (a *app) saveContext_All(key *chat_context.ChatMessage, value *chat_context.ChatMessage) error {
+	err := a.contextCache.Set_All(key, value, a.openaiConf.ContextTTL)
+	fmt.Printf("%+v\n", key)
 	if err != nil {
 		a.log.Error(err)
 		return err

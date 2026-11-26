@@ -69,6 +69,28 @@ func (c *redisCache) Set(key string, value *ChatMessage, ttl int) error {
 	// 不发送 EX/PX 参数，由读取逻辑检查值中的过期时间。
 	return c.redisClient.Set(context.Background(), key, str, 0).Err()
 }
+
+func (c *redisCache) Set_All(key *ChatMessage, value *ChatMessage, ttl int) error {
+	cached_key := cachedMessage{ChatMessage: *key}
+	cached_value := cachedMessage{ChatMessage: *value}
+	if ttl > 0 {
+		cached_key.ExpiresAt = time.Now().Unix() + int64(ttl)
+		cached_value.ExpiresAt = time.Now().Unix() + int64(ttl)
+	}
+	bytes_key, err := json.Marshal(cached_key)
+	if err != nil {
+		return err
+	}
+	bytes_value, err := json.Marshal(cached_value)
+	if err != nil {
+		return err
+	}
+	str_key := string(bytes_key)
+	str_value := string(bytes_value)
+	// 不发送 EX/PX 参数，由读取逻辑检查值中的过期时间。
+	return c.redisClient.Set(context.Background(), str_key, str_value, 0).Err()
+}
+
 func (c *redisCache) Close() {
 	pool := predis.GetPool()
 	pool.Put(c.redisClient)

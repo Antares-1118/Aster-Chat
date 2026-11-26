@@ -1,10 +1,11 @@
 # 编译阶段
 FROM quay.io/0voice/golang:1.20 as stage0
-RUN go env -w 'GOPROXY=https://goproxy.cn|https://proxy.golang.com.cn|direct'
-ADD ./ /src/ai-chat-service
 WORKDIR /src/ai-chat-service
-RUN go mod tidy
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -x -o ai-chat-service ./chat-server
+RUN go env -w GOPROXY=https://goproxy.cn,https://proxy.golang.com.cn,direct
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ai-chat-service ./chat-server
 
 FROM quay.io/0voice/alpine:3.18 as stage1
 # RUN apk update && apk add curl
