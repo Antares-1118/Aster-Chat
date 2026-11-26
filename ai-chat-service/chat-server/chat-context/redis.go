@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"time"
-
+	"fmt"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -86,6 +86,7 @@ func (c *redisCache) Set_All(key *ChatMessage, value *ChatMessage, ttl int) erro
 		return err
 	}
 	str_key := string(bytes_key)
+	fmt.Printf("Set_All key=%s\n", str_key)
 	str_value := string(bytes_value)
 	// 不发送 EX/PX 参数，由读取逻辑检查值中的过期时间。
 	return c.redisClient.Set(context.Background(), str_key, str_value, 0).Err()

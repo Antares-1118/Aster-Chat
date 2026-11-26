@@ -11,7 +11,6 @@ import (
 	keywords_proto "ai-chat-service/services/keywords-filter/proto"
 	"ai-chat-service/services/tokenizer"
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -231,7 +230,6 @@ func (a *app) saveContext(value *chat_context.ChatMessage) error {
 
 func (a *app) saveContext_All(key *chat_context.ChatMessage, value *chat_context.ChatMessage) error {
 	err := a.contextCache.Set_All(key, value, a.openaiConf.ContextTTL)
-	fmt.Printf("%+v\n", key)
 	if err != nil {
 		a.log.Error(err)
 		return err

@@ -317,6 +317,11 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 			s.log.Error(err)
 			return
 		}
+		err = app.saveContext_All(reqContext, resContext)
+		if err != nil {
+			s.log.Error(err)
+			return
+		}
 	}()
 	go func() {
 		//s.busMetrics.QuestionsTotalCounter.Inc()
