@@ -3,7 +3,7 @@ FROM quay.io/0voice/golang:1.20 as stage0
 WORKDIR /src/openai-api-proxy
 RUN go env -w GOPROXY=https://proxy.golang.com.cn,https://goproxy.cn,direct
 COPY go.mod go.sum ./
-RUN go mod download
+RUN go mod download -x
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o openai-api-proxy .
 
