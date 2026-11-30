@@ -73,13 +73,17 @@ func (s *chatService) ChatCompletion(ctx context.Context, in *proto.ChatCompleti
 			}
 		}
 	}
+	//创建openai client
 	client := app.getOpenaiClient()
+	//构建会话请求req
 	req, tokens, currTokens, currMessage, err := app.buildChatCompletionRequest(in, false)
+	//调用CreateChatCompletion格式化并发送会话请求,返回openai响应
 	resp, err := client.CreateChatCompletion(ctx, req)
 	if err != nil {
 		s.log.Error(err)
 		return nil, err
 	}
+	//构建会话响应res
 	res := &proto.ChatCompletionResponse{}
 	bytes, err := json.Marshal(resp)
 	if err != nil {
@@ -91,6 +95,7 @@ func (s *chatService) ChatCompletion(ctx context.Context, in *proto.ChatCompleti
 		s.log.Error(err)
 		return nil, err
 	}
+	//启用协程保存上下文到缓存
 	go func() {
 		reqContext := &chat_context.ChatMessage{
 			ID:      in.Id,
@@ -114,12 +119,13 @@ func (s *chatService) ChatCompletion(ctx context.Context, in *proto.ChatCompleti
 			s.log.Error(err)
 			return
 		}
-		err = app.saveContext_All(reqContext, resContext)
+		err = app.saveContext_QA(reqContext, resContext)
 		if err != nil {
 			s.log.Error(err)
 			return
 		}
 	}()
+	//启用协程保存上下文到数据库
 	go func() {
 		//保存到数据库
 		// s.busMetrics.QuestionsTotalCounter.Inc()
@@ -169,14 +175,18 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 		return err
 	}
 	if !ok {
+		//构造消息id
 		resId := uuid.New().String()
+		//定义起始和结束消息
 		startRes := app.buildChatCompletionStreamResponse(resId, "", "")
 		endRes := app.buildChatCompletionStreamResponse(resId, "", "stop")
+		//发送起始消息
 		err = stream.Send(startRes)
 		if err != nil {
 			s.log.Error(err)
 			return err
 		}
+		//发送流式响应(错误提示)
 		resList := app.buildChatCompletionStreamResponseList(resId, msg)
 		for _, res := range resList {
 			err := stream.Send(res)
@@ -185,6 +195,7 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 				return err
 			}
 		}
+		//发送结束消息
 		err = stream.Send(endRes)
 		if err != nil {
 			s.log.Error(err)
@@ -198,14 +209,17 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 
 	if len(keywords) > 0 {
 		//s.busMetrics.KeywordsQuestionsTotalCounter.Inc()
-		idStr, score, err := s.vectorData.QueryData(context.Background(), map[string][]string{"keywords": {strings.Join(keywords, ",")}})
+		//查询关键词是否有向量数据库记录
+		idStr, score, err := s.vectorData.QueryData(context.Background(), map[string][]string{"keywords": {strings.Join(keywords, ",")}}) //map[string][]string: 其中[string]是key, []string是value
 		if err != nil {
 			s.log.Error(err)
 		} else if score > 0.99 {
+			//查找到的string id转成int64
 			id, err := strconv.ParseInt(idStr, 10, 64)
 			if err != nil {
 				s.log.Error(err)
 			} else {
+				//在Mysql找记录所对应的id,如果有直接返回流式响应
 				record, err := s.data.GetById(id)
 				if err != nil {
 					s.log.Error(err)
@@ -317,7 +331,7 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 			s.log.Error(err)
 			return
 		}
-		err = app.saveContext_All(reqContext, resContext)
+		err = app.saveContext_QA(reqContext, resContext)
 		if err != nil {
 			s.log.Error(err)
 			return

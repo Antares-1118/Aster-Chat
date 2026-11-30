@@ -96,21 +96,28 @@ func (s *chatService) newApp(in *proto.ChatCompletionRequest, contextCache chat_
 
 }
 
-func (a *app) keywords(in *proto.ChatCompletionRequest) []string { //
+func (a *app) keywords(in *proto.ChatCompletionRequest) []string {
+	//初始化keywordsClient连接池
 	pool := keywords_filter.GetKeywordsClientPool()
+	//获取一个链接
 	conn := pool.Get()
 	defer pool.Put(conn)
 	accessToken := config.GetConfig().DependOn.Keywords.AccessToken
+	//创建FilterClient
 	client := keywords_proto.NewFilterClient(conn)
+	//创建一个附带鉴权metadata的上下文
 	ctx := services.AppendBearerTokenToContext(context.Background(), accessToken)
+	//用聊天请求填充过滤请求
 	req := &keywords_proto.FilterReq{
 		Text: in.Message,
 	}
+	//调用FindAll方法
 	res, err := client.FindAll(ctx, req)
 	if err != nil {
 		a.log.Error(err)
 		return []string{}
 	}
+	//返回关键词
 	return res.Keywords
 }
 
@@ -137,6 +144,7 @@ func (a *app) sensitive(in *proto.ChatCompletionRequest) (ok bool, msg string, e
 }
 
 func (a *app) buildChatCompletionResponse(msg string) *proto.ChatCompletionResponse {
+	//构建聊天响应
 	res := &proto.ChatCompletionResponse{
 		Id:      uuid.New().String(),
 		Object:  "chat.completion",
@@ -169,7 +177,7 @@ func (a *app) getOpenaiClient() *openai.Client {
 }
 
 func (a *app) buildChatCompletionRequest(in *proto.ChatCompletionRequest, stream bool) (req openai.ChatCompletionRequest, tokens, currTokens int, currMessage openai.ChatCompletionMessage, err error) {
-	//当前消息
+	//构建聊天请求
 	currMessage = openai.ChatCompletionMessage{
 		Role:    openai.ChatMessageRoleUser,
 		Content: in.Message,
@@ -228,8 +236,8 @@ func (a *app) saveContext(value *chat_context.ChatMessage) error {
 	return nil
 }
 
-func (a *app) saveContext_All(key *chat_context.ChatMessage, value *chat_context.ChatMessage) error {
-	err := a.contextCache.Set_All(key, value, a.openaiConf.ContextTTL)
+func (a *app) saveContext_QA(key *chat_context.ChatMessage, value *chat_context.ChatMessage) error {
+	err := a.contextCache.Set_QA(key, value, a.openaiConf.ContextTTL)
 	if err != nil {
 		a.log.Error(err)
 		return err
