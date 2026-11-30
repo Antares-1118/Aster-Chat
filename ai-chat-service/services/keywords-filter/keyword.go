@@ -14,7 +14,7 @@ type keywordsClient struct {
 }
 
 func GetKeywordsClientPool() grpc_client.ClientPool {
-	keywordsOnce.Do(func() {
+	keywordsOnce.Do(func() { //单例初始化
 		cnf := config.GetConfig()
 		c := &keywordsClient{}
 		keywordsPool = c.GetPool(cnf.DependOn.Keywords.Address)

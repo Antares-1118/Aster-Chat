@@ -64,6 +64,7 @@ func InitFilter(dictFilePath string) {
 }
 
 func OverwriteDict(dictFilePath string) error {
+	//格式化字典
 	file, err := os.Open(dictFilePath)
 	if err != nil {
 		log.Fatal(err)

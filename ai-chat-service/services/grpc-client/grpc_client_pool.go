@@ -17,7 +17,7 @@ type clientPool struct {
 	pool sync.Pool
 }
 
-func NewPool(target string, opts ...grpc.DialOption) (ClientPool, error) {
+func NewPool(target string, opts ...grpc.DialOption) (ClientPool, error) { //封装sync.Pool做 gRPC 连接池
 	return &clientPool{
 		pool: sync.Pool{
 			New: func() any {
@@ -30,6 +30,7 @@ func NewPool(target string, opts ...grpc.DialOption) (ClientPool, error) {
 		},
 	}, nil
 }
+
 func (c *clientPool) Get() *grpc.ClientConn {
 	conn := c.pool.Get().(*grpc.ClientConn)
 	if conn.GetState() == connectivity.Shutdown || conn.GetState() == connectivity.TransientFailure {
