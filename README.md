@@ -35,6 +35,26 @@ docker run -d -p 5000:5000 --restart=always --name registry \
 -v /data/registry:/var/lib/registry \
 registry:2
 ```
+## mysql
+1.启动mysql
+```
+sudo systemctl start mysql
+```
+2.登录
+```
+mysql -u root -p
+```
+3.建表
+```
+source /PATH/create_db.sql;
+```
+4.查询
+```
+DROP DATABASE ai_chat           #删除已有的库(如果有必要)
+USE ai_chat                     #切换数据库到ai_chat
+SELECT * FROM chat_records;     #打印表中数据
+```
+
 ## 构建docker镜像并推送至私有仓库
 ```
 cd tokenizer
