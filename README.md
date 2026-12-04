@@ -1,5 +1,22 @@
 # Ai-Assistant
 
+## 服务功能概览
+
+| 服务 / 目录 | 主要功能 |
+| --- | --- |
+| `ai-chat-web` | 聊天前端，提供会话管理、流式回答展示、Markdown / 代码渲染和聊天参数设置。 |
+| `ai-chat-backend` | 面向浏览器的 HTTP 后端，提供聊天、配置、会话及健康检查接口，通过 gRPC 调用聊天服务。 |
+| `ai-chat-service` | 核心聊天业务服务，通过 gRPC 提供普通和流式聊天；组织上下文、控制 Token 用量、调用模型接口，并协调敏感词检查、关键词匹配、历史回答检索及聊天记录存储。 |
+| `keywords-filter` | 基于词典提供 gRPC 文本校验和关键词查找。部署时分为 `keywords`（匹配业务关键词）和 `sensitive`（检测敏感词）两个服务，使用不同词典。 |
+| `tokenizer` | 基于 Python 和 tiktoken 提供 HTTP 接口，估算消息的 Token 数量，供聊天服务控制上下文长度和请求预算。 |
+| `openai-api-proxy` | 模型 API 中转服务，将 `/v1/*` 请求转发到配置的上游；验证访问令牌、随机选择上游 API Key，并通过令牌桶限流（每实例每秒 10 个令牌，桶容量 10）。 |
+| `mock-openai-api` | 模拟 OpenAI 聊天接口，从预设文本中随机返回普通或流式响应，用于本地联调和测试，无需调用真实模型。 |
+| `ai-chat-stack` | 统一部署目录，包含 Docker Swarm Compose 配置和服务配置，管理服务副本、健康检查及滚动更新。 |
+
+主要调用链：`ai-chat-web → ai-chat-backend → ai-chat-service → 模型 API`。模型 API 可通过 `openai-api-proxy` 中转，测试可替换为 `mock-openai-api`；聊天服务还会调用 `keywords`、`sensitive` 和 `tokenizer`。
+
+配套基础设施：**Redis** 缓存会话上下文，**MySQL** 存储聊天记录，**向量数据库** 根据关键词检索历史记录，**Registry** 存放部署用 Docker 镜像。
+
 # 服务部署
 OpenAI 接口模拟服务和代理服务不依赖项目内部的Redis、MySQL等基础设施, 可单独部署, 其他服务耦合性强, 可以将其打包成docker镜像后, 推送至注册中心, 务通过 ai-chat-stack/compose.yaml 统一部署
 
