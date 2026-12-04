@@ -75,7 +75,7 @@ func (s *chatService) ChatCompletion(ctx context.Context, in *proto.ChatCompleti
 	//创建openai client
 	client := app.getOpenaiClient()
 	//构建会话请求req
-	req, tokens, currTokens, currMessage, err := app.buildChatCompletionRequest(in, false)
+	req, _, currTokens, currMessage, err := app.buildChatCompletionRequest(in, false)
 	//调用CreateChatCompletion格式化并发送会话请求,返回openai响应
 	resp, err := client.CreateChatCompletion(ctx, req)
 	if err != nil {
@@ -251,7 +251,7 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 	}
 
 	client := app.getOpenaiClient()
-	req, tokens, currTokens, currMessage, err := app.buildChatCompletionRequest(in, false)
+	req, _, currTokens, currMessage, err := app.buildChatCompletionRequest(in, false)
 	chatStream, err := client.CreateChatCompletionStream(stream.Context(), req)
 	if err != nil {
 		//s.busMetrics.ErrQuestionsTotalCounter.Inc()
