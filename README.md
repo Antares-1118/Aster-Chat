@@ -15,7 +15,7 @@
 
 主要调用链：`ai-chat-web → ai-chat-backend → ai-chat-service → 模型 API`。模型 API 可通过 `openai-api-proxy` 中转，测试可替换为 `mock-openai-api`；聊天服务还会调用 `keywords`、`sensitive` 和 `tokenizer`。
 
-配套基础设施：**Redis** 缓存会话上下文，**MySQL** 存储聊天记录，**向量数据库** 根据关键词检索历史记录，**Registry** 存放部署用 Docker 镜像。
+配套基础设施：**Kvstore** 缓存会话上下文，**MySQL** 存储聊天记录，**向量数据库** 根据关键词检索历史记录，**Registry** 存放部署用 Docker 镜像。
 
 # 服务部署
 OpenAI 接口模拟服务和代理服务不依赖项目内部的Redis、MySQL等基础设施, 可单独部署, 其他服务耦合性强, 可以将其打包成docker镜像后, 推送至注册中心, 务通过 ai-chat-stack/compose.yaml 统一部署
@@ -39,6 +39,11 @@ docker build -t chat/openai-api-proxy:1.0.0 .
 2.启动镜像服务
 ```
 docker run -d -p 8084:8084 --name chat-openai-api-proxy chat/openai-api-proxy:1.0.0
+```
+3. 停止服务
+```
+docker stop openai-api-proxy
+docker rm openai-api-proxy
 ```
 ## 注册中心
 1.docker镜像拉取
@@ -93,7 +98,8 @@ docker push 192.168.175.130:5000/chatai-chat-backend:1.0.0
 ## 使用compose.yaml一次性部署服务
 ```
 cd ai-chat-stack
-docker stack deploy -c  compose.yaml ai-chat-stack
+docker stack deploy -c  compose.yaml ai-chat-stack  #部署服务
+docker stack rm ai-chat-stack                       #移除服务
 ```
 
 
