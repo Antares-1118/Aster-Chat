@@ -77,7 +77,33 @@ USE ai_chat                     #切换数据库到ai_chat
 SELECT * FROM chat_records;     #打印表中数据
 ```
 
-## 构建docker镜像并推送至私有仓库
+## kvstore缓存服务
+1. 克隆代码
+```
+git clone http://gitlab.0voice.com/hanjinzhi/kvstore.git
+```
+2. 编译
+```
+cd kvstore 
+make
+```
+3. 修改配置文件
+```
+#config/config.ini
+
+[replication]
+master_host = 192.168.175.130 #修改为部署所在机器的ip地址
+
+[persistence_mode]
+;持久化方式, RDB=全量持久化, AOF=增量持久化
+PERSISTENCE_MODE = RDB        #修改持久化方式
+```
+4. 启动服务
+```
+cd kvstore
+./kvstore
+```
+## 构建核心服务docker镜像并推送至私有仓库
 ```
 cd tokenizer
 docker build -t 192.168.175.130:5000/chat/tokenizer:1.0.0 .
