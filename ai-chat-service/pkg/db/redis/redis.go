@@ -21,14 +21,14 @@ type redisPool struct {
 
 func (p *redisPool) Get() *redis.Client {
 	client := p.pool.Get().(*redis.Client)
-	if client.Ping(context.Background()).Err() != nil {
+	if client.Echo(context.Background(), "health").Err() != nil {
 		client = p.pool.New().(*redis.Client)
 	}
 	return client
 }
 
 func (p *redisPool) Put(client *redis.Client) {
-	if client.Ping(context.Background()).Err() != nil {
+	if client.Echo(context.Background(), "health").Err() != nil {
 		return
 	}
 	p.pool.Put(client)
@@ -41,6 +41,8 @@ func getPool(cnf *config.Config) RedisPool {
 				rdb := redis.NewClient(&redis.Options{
 					Addr:     fmt.Sprintf("%s:%d", cnf.Redis.Host, cnf.Redis.Port),
 					Password: cnf.Redis.Pwd,
+					Protocol: 2,
+					DisableIndentity: true,
 				})
 				return rdb
 			},

@@ -82,7 +82,7 @@ services:
       retries: 3
       start_period: 1s
     configs:
-      - source: chat-ai-chat-service-confv6
+      - source: chat-ai-chat-service-confv9
         target: /app/config.yaml
   ai-chat-backend:
     image: 192.168.175.130:5000/chat/ai-chat-backend:1.0.0
@@ -107,8 +107,52 @@ services:
       retries: 3
       start_period: 1s
     configs:
-      - source: chat-ai-chat-backend-confv6
+      - source: chat-ai-chat-backend-confv9
         target: /app/config.yaml
+  openai-api-proxy:
+    image: 192.168.175.130:5000/chat/openai-api-proxy:1.0.0
+    ports: 
+      - "8084"
+    deploy:
+      mode: replicated
+      replicas: 2
+      endpoint_mode: vip
+      update_config:
+        parallelism: 2
+        order: start-first
+      rollback_config:
+        parallelism: 2
+        order: start-first
+    entrypoint: ["./openai-api-proxy"]
+    command: ["--config=config.yaml"]
+    healthcheck:
+      test: ["CMD", "curl","http://127.0.0.1:8084/health"]
+      interval: 5s
+      timeout: 1s
+      retries: 3
+      start_period: 1s
+    configs:
+      - source: chat-ai-openai-api-proxy-conf
+        target: /app/config.yaml
+  kvstore:
+    image: 192.168.175.130:5000/chat/kvstore:1.0.0
+    ports: 
+      - "6379:6379"
+    deploy:
+      mode: replicated
+      replicas: 1
+      endpoint_mode: vip
+      update_config:
+        parallelism: 1
+        order: start-first
+      rollback_config:
+        parallelism: 1
+        order: start-first
+    entrypoint: ["./kvstore"]
+    command: ["/app/config.ini"]
+    configs:
+      - source: chat-ai-kvstore-conf
+        target: /app/config.ini
 configs: 
   chat-keywords-conf:
     file: ./configs/keywords.yaml
@@ -118,7 +162,11 @@ configs:
     file: ./configs/sensitive.yaml
   chat-sensitive-dict:
     file: ./configs/sensitive-dict.txt
-  chat-ai-chat-service-confv6:
+  chat-ai-chat-service-confv9:
     file: ./configs/ai-chat-service.yaml
-  chat-ai-chat-backend-confv6:
+  chat-ai-chat-backend-confv9:
     file: ./configs/ai-chat-backend.yaml
+  chat-ai-openai-api-proxy-conf:
+    file: ./configs/openai-api-proxy.yaml
+  chat-ai-kvstore-conf:
+    file: ./configs/kvstore.ini

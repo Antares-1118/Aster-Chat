@@ -10,11 +10,11 @@ chat:
   # openai key
   api_key: "i0jey84SdkFdw5u43780yjr3h7se8nth0yi295nr94ksDngKprEh"
   # openai 接口地址
-  base_url: "http://192.168.175.130:8084/v1"
+  base_url: "http://openai-api-proxy:8084/v1"
   # 使用的训练模型
-  model: "deepseek-v4.1-flash-1017"
+  model: "deepseek-flash"
   # 单次请求的上下文总长度,包括：请求消息+响应消息
-  max_tokens: 4096
+  max_tokens: 350000
   # 表示语言模型输出的随机性和创造性
   # 取值范围 0 ~ 1，值越大随机性越高
   temperature: 0.8
@@ -31,13 +31,13 @@ chat:
   # AI助手特征描述
   bot_desc: "你是一个AI助手，我需要你模拟一名资深的软件工程师来回答我的问题"
   # 单次请求，保留的响应tokens数量
-  min_response_tokens: 2048
+  min_response_tokens: 175000
   # 上下文缓存时长，单位s
   context_ttl: 1800
   # 上下文消息条数
   context_len: 4
 redis:
-  host: "192.168.175.130"
+  host: "kvstore"
   port: 6379
   pwd: ""
 mysql:

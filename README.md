@@ -30,21 +30,7 @@ docker build -t chat/mock-openai-api:1.0.0 .
 ```
 docker run -d -p 8083:8083 --name chat-mock-openai-api chat/mock-openai-api:1.0.0
 ```
-## 代理服务
-1.docker镜像构建
-```
-cd openai-api-proxy
-docker build -t chat/openai-api-proxy:1.0.0 .
-```
-2.启动镜像服务
-```
-docker run -d -p 8084:8084 --name chat-openai-api-proxy chat/openai-api-proxy:1.0.0
-```
-3. 停止服务
-```
-docker stop openai-api-proxy
-docker rm openai-api-proxy
-```
+
 ## 注册中心
 1.docker镜像拉取
 ```
@@ -57,52 +43,7 @@ docker run -d -p 5000:5000 --restart=always --name registry \
 -v /data/registry:/var/lib/registry \
 registry:2
 ```
-## mysql
-1.启动mysql
-```
-sudo systemctl start mysql
-```
-2.登录
-```
-mysql -u root -p
-```
-3.建表
-```
-source /PATH/create_db.sql;
-```
-4.查询
-```
-DROP DATABASE ai_chat           #删除已有的库(如果有必要)
-USE ai_chat                     #切换数据库到ai_chat
-SELECT * FROM chat_records;     #打印表中数据
-```
 
-## kvstore缓存服务
-1. 克隆代码
-```
-git clone http://gitlab.0voice.com/hanjinzhi/kvstore.git
-```
-2. 编译
-```
-cd kvstore 
-make
-```
-3. 修改配置文件
-```
-#config/config.ini
-
-[replication]
-master_host = 192.168.175.130 #修改为部署所在机器的ip地址
-
-[persistence_mode]
-;持久化方式, RDB=全量持久化, AOF=增量持久化
-PERSISTENCE_MODE = RDB        #修改持久化方式
-```
-4. 启动服务
-```
-cd kvstore
-./kvstore
-```
 ## 构建核心服务docker镜像并推送至私有仓库
 ```
 cd tokenizer
@@ -120,6 +61,14 @@ docker push 192.168.175.130:5000/chat/ai-chat-service:1.0.0
 cd ai-chat-backend
 docker build -t 192.168.175.130:5000/chat/ai-chat-backend:1.0.0 .
 docker push 192.168.175.130:5000/chatai-chat-backend:1.0.0
+
+cd openai-api-proxy
+docker build -t 192.168.175.130:5000/chat/openai-api-proxy:1.0.0 .
+docker push 192.168.175.130:5000/chat/openai-api-proxy:1.0.0
+
+cd kvstore
+docker build -t 192.168.175.130:5000/chat/kvstore:1.0.0 .
+docker push 192.168.175.130:5000/chat/kvstore:1.0.0
 ```
 ## 使用compose.yaml一次性部署服务
 ```
