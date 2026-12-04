@@ -237,7 +237,7 @@ func (a *app) saveContext(value *chat_context.ChatMessage) error {
 }
 
 func (a *app) saveContext_QA(key *chat_context.ChatMessage, value *chat_context.ChatMessage) error {
-	err := a.contextCache.Set_QA(key, value, a.openaiConf.ContextTTL)
+	err := a.contextCache.Set_QA(key, value)
 	if err != nil {
 		a.log.Error(err)
 		return err
