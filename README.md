@@ -4,18 +4,24 @@
 
 | 服务 / 目录 | 主要功能 |
 | --- | --- |
-| `ai-chat-web` | 聊天前端，提供会话管理、流式回答展示、Markdown / 代码渲染和聊天参数设置。 |
-| `ai-chat-backend` | 面向浏览器的 HTTP 后端，提供聊天、配置、会话及健康检查接口，通过 gRPC 调用聊天服务。 |
-| `ai-chat-service` | 核心聊天业务服务，通过 gRPC 提供普通和流式聊天；组织上下文、控制 Token 用量、调用模型接口，并协调敏感词检查、关键词匹配、历史回答检索及聊天记录存储。 |
-| `keywords-filter` | 基于词典提供 gRPC 文本校验和关键词查找。部署时分为 `keywords`（匹配业务关键词）和 `sensitive`（检测敏感词）两个服务，使用不同词典。 |
-| `tokenizer` | 基于 Python 和 tiktoken 提供 HTTP 接口，估算消息的 Token 数量，供聊天服务控制上下文长度和请求预算。 |
-| `openai-api-proxy` | 模型 API 中转服务，将 `/v1/*` 请求转发到配置的上游；验证访问令牌、随机选择上游 API Key，并通过令牌桶限流（每实例每秒 10 个令牌，桶容量 10）。 |
-| `mock-openai-api` | 模拟 OpenAI 聊天接口，从预设文本中随机返回普通或流式响应，用于本地联调和测试，无需调用真实模型。 |
-| `ai-chat-stack` | 统一部署目录，包含 Docker Swarm Compose 配置和服务配置，管理服务副本、健康检查及滚动更新。 |
+| `ai-chat-web` | 聊天前端，提供会话管理、流式回答、Markdown / 代码渲染和聊天参数设置；展示回答来源、单次 Token 消耗、缓存节省量及当前会话累计消耗。 |
+| `ai-chat-backend` | 面向浏览器的 HTTP 后端，通过 gRPC 调用聊天服务，将流式回答、回答来源和 Token 统计传给前端，并提供配置和健康检查等接口。 |
+| `ai-chat-service` | 核心 gRPC 聊天服务，支持普通及流式回答；执行敏感词检查、组织上下文、控制 Token 预算，先检索历史问答缓存，未命中时调用模型，并保存上下文、问答及问题向量。 |
+| `ai-chat-vecdb` | 基于 FastAPI、ChromaDB 和 BGE 中文嵌入模型的语义检索服务；通过 `/embed` 保存问题，通过 `/search` 返回最相近的问题及余弦相似度，向量数据保存在 `chroma_db/`。 |
+| `kvstore` | 提供兼容 Redis 协议的 KV 存储，供聊天服务保存会话上下文及“问题原文 → 回答”缓存；与向量检索配合复用历史答案。 |
+| `keywords-filter` | 基于词典提供 gRPC 文本校验和关键词查找；当前 Stack 部署为 `sensitive`，用于聊天前的敏感词检查，未单独部署 `keywords` 服务。 |
+| `tokenizer` | 基于 Python 和 tiktoken 提供 HTTP Token 估算接口，用于上下文预算、回答消耗和缓存节省量统计；支持当前配置的 `deepseek-flash`，统计为本地估算值。 |
+| `openai-api-proxy` | 模型 API 中转服务，转发 `/v1/*` 请求，验证访问令牌、随机选择上游 API Key，并按每实例每秒 10 个令牌、桶容量 10 限流；对 DeepSeek 官方上游的聊天请求加入 `thinking.type=disabled`，关闭思考模式。 |
+| `mock-openai-api` | 模拟 OpenAI 聊天接口，从预设文本中随机返回普通或流式响应，用于本地联调，无需调用真实模型。 |
+| `ai-chat-stack` | Docker Swarm 统一部署目录，包含服务配置、副本数、健康检查、滚动更新和向量数据挂载；当前各服务的重启策略为 `condition: none`。 |
 
-主要调用链：`ai-chat-web → ai-chat-backend → ai-chat-service → 模型 API`。模型 API 可通过 `openai-api-proxy` 中转，测试可替换为 `mock-openai-api`；聊天服务还会调用 `keywords`、`sensitive` 和 `tokenizer`。
+主要调用链：`ai-chat-web → ai-chat-backend → ai-chat-service`。聊天服务先调用 `sensitive` 检查输入，再通过 `ai-chat-vecdb` 检索历史问题；余弦相似度 **大于 0.99** 且从 `kvstore` 成功读到对应答案时直接返回缓存，否则经 `openai-api-proxy` 调用模型。`tokenizer` 提供 Token 估算，`mock-openai-api` 可用于替代真实模型接口。
 
-配套基础设施：**Kvstore** 缓存会话上下文，**MySQL** 存储聊天记录，**向量数据库** 根据关键词检索历史记录，**Registry** 存放部署用 Docker 镜像。
+缓存分工：`ai-chat-vecdb` 保存问题向量，`kvstore` 保存答案及会话上下文。当前问答缓存必须先通过向量检索，向量服务不可用或索引为空时，即使 KV 中仍有答案也不能命中。恢复旧缓存需要保留或恢复实际向量数据及 KV 数据。
+
+Token 统计：流式回答返回本次消耗和缓存节省量；缓存命中时模型消耗为 0。前端按路由中的会话 `uuid` 汇总该会话当前保留的 AI 回复，删除、清空或重新生成回复会改变累计值；该统计不是模型供应商的实际账单。
+
+配套基础设施：**Registry** 存放部署镜像；项目保留 **MySQL** 初始化和聊天记录数据层，但当前聊天处理流程未调用该数据层写入聊天记录。
 
 # 服务部署
 OpenAI 接口模拟服务和代理服务不依赖项目内部的Redis、MySQL等基础设施, 可单独部署, 其他服务耦合性强, 可以将其打包成docker镜像后, 推送至注册中心, 务通过 ai-chat-stack/compose.yaml 统一部署
