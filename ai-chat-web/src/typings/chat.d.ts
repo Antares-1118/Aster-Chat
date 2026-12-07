@@ -1,5 +1,7 @@
 declare namespace Chat {
 
+	type AnswerSource = 'model' | 'cache' | 'filter'
+
 	interface Chat {
 		dateTime: string
 		text: string
@@ -8,6 +10,8 @@ declare namespace Chat {
 		loading?: boolean
 		conversationOptions?: ConversationRequest | null
 		requestOptions: { prompt: string; options?: ConversationRequest | null }
+		source?: AnswerSource
+		model?: string
 	}
 
 	interface History {
@@ -42,5 +46,6 @@ declare namespace Chat {
 		parentMessageId: string
 		role: string
 		text: string
+		source?: AnswerSource
 	}
 }

@@ -11,7 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-
+	"google.golang.org/grpc/metadata"
 	"github.com/google/uuid"
 
 	"github.com/golang/protobuf/jsonpb"
@@ -144,6 +144,9 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 		//定义起始和结束消息
 		startRes := app.buildChatCompletionStreamResponse(resId, "", "")
 		endRes := app.buildChatCompletionStreamResponse(resId, "", "stop")
+		if err := stream.SetHeader(metadata.Pairs("answer-source", "filter")); err != nil {
+			return err
+		}
 		//发送起始消息
 		err = stream.Send(startRes)
 		if err != nil {
@@ -182,6 +185,9 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 			resId := uuid.New().String()
 			startRes := app.buildChatCompletionStreamResponse(resId, "", "")
 			endRes := app.buildChatCompletionStreamResponse(resId, "", "stop")
+			if err := stream.SetHeader(metadata.Pairs("answer-source", "cache")); err != nil {
+				return err
+			}
 			err = stream.Send(startRes)
 			if err != nil {
 				s.log.Error(err)
@@ -213,6 +219,9 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 	}
 
 	defer chatStream.Close()
+	if err := stream.SetHeader(metadata.Pairs("answer-source", "model")); err != nil {
+		return err
+	}
 	completionContent := ""
 	resultID := ""
 	for {

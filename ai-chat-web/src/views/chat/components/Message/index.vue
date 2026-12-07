@@ -15,6 +15,8 @@ interface Props {
   inversion?: boolean
   error?: boolean
   loading?: boolean
+  source?: Chat.AnswerSource
+  model?: string
 }
 
 interface Emit {
@@ -35,6 +37,19 @@ const textRef = ref<HTMLElement>()
 const asRawText = ref(props.inversion)
 
 const messageRef = ref<HTMLElement>()
+
+const sourceLabel = computed(() => {
+  switch (props.source) {
+    case 'model':
+      return props.model || 'model'
+    case 'cache':
+      return 'cache'
+    case 'filter':
+      return 'system'
+    default:
+      return ''
+  }
+})
 
 const options = computed(() => {
   const common = [
@@ -95,6 +110,12 @@ function handleRegenerate() {
     <div class="overflow-hidden text-sm " :class="[inversion ? 'items-end' : 'items-start']">
       <p class="text-xs text-[#b4bbc4]" :class="[inversion ? 'text-right' : 'text-left']">
         {{ dateTime }}
+      <span
+        v-if="!inversion && sourceLabel"
+        class="ml-2"
+      >
+        {{ sourceLabel }}
+      </span>
       </p>
       <div
         class="flex items-end gap-1 mt-2"

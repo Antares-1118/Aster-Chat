@@ -69,6 +69,14 @@ docker push 192.168.175.130:5000/chat/openai-api-proxy:1.0.0
 cd kvstore
 docker build -t 192.168.175.130:5000/chat/kvstore:1.0.0 .
 docker push 192.168.175.130:5000/chat/kvstore:1.0.0
+
+cd ai-cht-vecdb
+docker build --network=host \
+    --build-arg HTTP_PROXY=http://192.168.175.1:7897 \
+    --build-arg HTTPS_PROXY=http://192.168.175.1:7897 \
+    -t 192.168.175.130:5000/chat/ai-chat-vecdb:1.0.0 .
+docker push 192.168.175.130:5000/chat/ai-chat-vecdb:1.0.0
+
 ```
 ## 使用compose.yaml一次性部署服务
 ```

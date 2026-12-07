@@ -42,6 +42,33 @@ services:
       - source: chat-sensitive-dict
         target: /app/dict.txt
   
+  ai-chat-vecdb:
+    image: 192.168.175.130:5000/chat/ai-chat-vecdb:1.0.0
+    volumes:
+      - type: bind
+        source: /home/hjz/ai-assistant/ai-chat-vecdb/chroma_db
+        target: /app/chroma_db
+      - vecdb-model-cache:/app/model_cache
+    deploy:
+      mode: replicated
+      replicas: 1
+      placement:
+        constraints:
+          - node.hostname == ubuntu
+      restart_policy:
+          condition: none
+      update_config:
+        parallelism: 1
+        order: stop-first
+      rollback_config:
+        parallelism: 1
+        order: stop-first
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15m
   ai-chat-service:
     image: 192.168.175.130:5000/chat/ai-chat-service:1.0.0
     deploy:
@@ -65,7 +92,7 @@ services:
       retries: 3
       start_period: 1s
     configs:
-      - source: chat-ai-chat-service-confv10
+      - source: chat-ai-chat-service-confv11
         target: /app/config.yaml
   ai-chat-backend:
     image: 192.168.175.130:5000/chat/ai-chat-backend:1.0.0
@@ -147,7 +174,7 @@ configs:
     file: ./configs/sensitive.yaml
   chat-sensitive-dict:
     file: ./configs/sensitive-dict.txt
-  chat-ai-chat-service-confv10:
+  chat-ai-chat-service-confv11:
     file: ./configs/ai-chat-service.yaml
   chat-ai-chat-backend-confv10:
     file: ./configs/ai-chat-backend.yaml
@@ -155,3 +182,5 @@ configs:
     file: ./configs/openai-api-proxy.yaml
   chat-ai-kvstore-conf:
     file: ./configs/kvstore.ini
+volumes:
+  vecdb-model-cache:

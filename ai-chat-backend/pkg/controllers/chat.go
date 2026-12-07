@@ -53,6 +53,7 @@ type ChatMessage struct {
 	Detail          *ai_chat_service_proto.ChatCompletionStreamResponse `json:"detail"`
 	TokenCount      int                                                 `json:"tokenCount"`
 	ParentMessageId string                                              `json:"parentMessageId"`
+	Source 			string 												`json:"source,omitempty"`
 }
 
 func NewChatService(config *config.Config, log log.ILogger) (*ChatService, error) {
@@ -121,7 +122,19 @@ func (chat *ChatService) ChatProcess(ctx *gin.Context) {
 		return
 	}
 	defer stream.CloseSend()
+	headers, err := stream.Header()
+	if err != nil {
+		chat.log.Error(err)
+		ctx.JSON(502, gin.H{
+			"status":  "Fail",
+			"message": "读取回答来源失败",
+		})
+		return
+	}
 
+	if values := headers.Get("answer-source"); len(values) > 0 {
+		result.Source = values[0]
+	}	
 	firstChunk := true
 	ctx.Header("Content-type", "application/octet-stream")
 	for {

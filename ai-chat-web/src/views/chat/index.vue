@@ -129,6 +129,8 @@ async function onConversation() {
               {
                 dateTime: new Date().toLocaleString(),
                 text: lastText + data.text ?? '',
+                source: data.source,
+                model: data.detail?.model,
                 inversion: false,
                 error: false,
                 loading: false,
@@ -259,6 +261,8 @@ async function onRegenerate(index: number) {
               {
                 dateTime: new Date().toLocaleString(),
                 text: lastText + data.text ?? '',
+                source: data.source,
+                model: data.detail?.model,
                 inversion: false,
                 error: false,
                 loading: false,
@@ -496,6 +500,8 @@ onUnmounted(() => {
                 :key="index"
                 :date-time="item.dateTime"
                 :text="item.text"
+                :source="item.source"
+                :model="item.model"
                 :inversion="item.inversion"
                 :error="item.error"
                 :loading="item.loading"
