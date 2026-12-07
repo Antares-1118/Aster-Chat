@@ -1,4 +1,6 @@
 kvstore/
 /11.4-ai-chat
 ai-chat-vecdb/__pycache__/
-ai-chat-vecdb/chroma_db/
+ai-chat-vecdb/models/bge-small-zh-v1.5
+ai-chat-vecdb/chroma_db/*
+!ai-chat-vecdb/chroma_db/.gitkeep

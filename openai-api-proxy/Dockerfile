@@ -1,7 +1,7 @@
 # 编译阶段
 FROM quay.io/0voice/golang:1.20 as stage0
 WORKDIR /src/openai-api-proxy
-RUN go env -w GOPROXY=https://proxy.golang.com.cn,https://goproxy.cn,direct
+RUN go env -w GOPROXY=https://goproxy.cn,direct
 COPY go.mod go.sum ./
 RUN go mod download -x
 COPY . .
