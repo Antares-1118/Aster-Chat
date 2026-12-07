@@ -8,7 +8,6 @@ import (
 	"ai-chat-service/pkg/config"
 	"ai-chat-service/pkg/db/mysql"
 	"ai-chat-service/pkg/db/redis"
-	"ai-chat-service/pkg/db/vector"
 	"ai-chat-service/pkg/log"
 	"ai-chat-service/proto"
 	"flag"
@@ -58,7 +57,7 @@ func main() {
 	}
 
 	s := grpc.NewServer(grpc.UnaryInterceptor(interceptor.UnaryAuthInterceptor)) //创建 gRPC 服务实例, 用于为HTTP2的DATA建立消息边界, 划分出gRPC消息, 选项是grpc.UnaryInterceptor(一元拦截器,需要开发者定义拦截规则)
-	service := server.NewChatService(recordsData, vector_data.NewChatRecordsData(cnf, vector.GetVdb()), cnf, logger)
+	service := server.NewChatService(recordsData, vector_data.NewChatRecordsData(cnf), cnf, logger)
 	proto.RegisterChatServer(s, service)
 
 	healthCheckSry := health.NewServer() //gRPC 官方健康检查服务实例，用于上报服务健康状态

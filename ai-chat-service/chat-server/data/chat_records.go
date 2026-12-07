@@ -7,11 +7,11 @@ import (
 
 type IChatRecordsData interface {
 	Add(record *ChatRecord) error
-	GetById(id int64) (record *ChatRecord, err error)
+	GetByQuestion(id int64) (record *ChatRecord, err error)
 }
 
 type ChatRecord struct {
-	ID              int64    `json:"id"`
+	Question        string   `json:"id"`
 	UserMsg         string   `json:"user_msg"`
 	UserMsgTokens   int      `json:"user_msg_tokens"`
 	UserMsgKeywords []string `json:"user_msg_keywords"`

@@ -2,7 +2,7 @@
 
 from fastapi import FastAPI
 from pydantic import BaseModel
-from embedding import add_key, search_key, get_by_key
+from embedding import add_key, search_key
 
 app = FastAPI()
 

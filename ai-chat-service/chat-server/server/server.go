@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"io"
 	"strconv"
-	"strings"
 
 	"github.com/google/uuid"
 
@@ -51,27 +50,21 @@ func (s *chatService) ChatCompletion(ctx context.Context, in *proto.ChatCompleti
 		res := app.buildChatCompletionResponse(msg)
 		return res, nil
 	}
-	//关键词提取
-	keywords := app.keywords(in)
-	if len(keywords) > 0 {
-		idStr, score, err := s.vectorData.QueryData(context.Background(), map[string][]string{"keywords": {strings.Join(keywords, ",")}})
+	//近似语义查询
+	db_text, score, err := s.vectorData.QueryData(context.Background(), in.Message)
+	if err != nil {
+		s.log.Error(err)
+	} 
+	if score > 0.99 {
+		record, err := s.data.GetById(db_text)
 		if err != nil {
 			s.log.Error(err)
-		} else if score > 0.99 {
-			id, err := strconv.ParseInt(idStr, 10, 64)
-			if err != nil {
-				s.log.Error(err)
-			} else {
-				record, err := s.data.GetById(id)
-				if err != nil {
-					s.log.Error(err)
-				} else {
-					res := app.buildChatCompletionResponse(record.AIMsg)
-					return res, nil
-				}
-			}
+		} else {
+			res := app.buildChatCompletionResponse(record.AIMsg)
+			return res, nil
 		}
 	}
+
 	//创建openai client
 	client := app.getOpenaiClient()
 	//构建会话请求req
@@ -125,41 +118,14 @@ func (s *chatService) ChatCompletion(ctx context.Context, in *proto.ChatCompleti
 		}
 	}()
 	//启用协程保存上下文到数据库
-	/*go func() {
-		//保存到数据库
-		// s.busMetrics.QuestionsTotalCounter.Inc()
-		records := &data.ChatRecord{
-			UserMsg:         in.Message,
-			UserMsgTokens:   currTokens,
-			UserMsgKeywords: keywords,
-			//AIMsg:           completionContent,
-			//AIMsgTokens:     resultTokens,
-			ReqTokens: tokens,
-			CreateAt:  time.Now().Unix(),
-		}
-		err := s.data.Add(records)
+	go func() {
+		//保存到向量数据库
+		err = s.vectorData.UpsertData(context.Background(), in.Message)
 		if err != nil {
 			s.log.Error(err)
 			return
 		}
-
-		//保存到向量数据库
-		if len(keywords) > 0 {
-			list := []*vector_data.ChatRecord{
-				{
-					ID: strconv.FormatInt(records.ID, 10),
-					KVs: map[string]string{
-						"keywords": strings.Join(keywords, ","),
-					},
-				},
-			}
-			err = s.vectorData.UpsertData(context.Background(), list)
-			if err != nil {
-				s.log.Error(err)
-				return
-			}
-		}
-	}()*/
+	}()
 	return res, err
 }
 func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stream proto.Chat_ChatCompletionStreamServer) error {
@@ -203,53 +169,40 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 		return nil
 	}
 
-	//关键词提取
-	keywords := app.keywords(in)
-
-	if len(keywords) > 0 {
-		//s.busMetrics.KeywordsQuestionsTotalCounter.Inc()
-		//查询关键词是否有向量数据库记录
-		idStr, score, err := s.vectorData.QueryData(context.Background(), map[string][]string{"keywords": {strings.Join(keywords, ",")}}) //map[string][]string: 其中[string]是key, []string是value
+	//近似语义查询
+	db_text, score, err := s.vectorData.QueryData(context.Background(), in.Message)
+	if err != nil {
+		s.log.Error(err)
+	} 
+	if score > 0.99 {
+		//在数据库找记录所对应的id,如果有直接返回流式响应
+		record, err := s.data.GetById(db_text)
 		if err != nil {
 			s.log.Error(err)
-		} else if score > 0.99 {
-			//查找到的string id转成int64
-			id, err := strconv.ParseInt(idStr, 10, 64)
+		} else {
+			resId := uuid.New().String()
+			startRes := app.buildChatCompletionStreamResponse(resId, "", "")
+			endRes := app.buildChatCompletionStreamResponse(resId, "", "stop")
+			err = stream.Send(startRes)
 			if err != nil {
 				s.log.Error(err)
-			} else {
-				//在Mysql找记录所对应的id,如果有直接返回流式响应
-				record, err := s.data.GetById(id)
+				return err
+			}
+			resList := app.buildChatCompletionStreamResponseList(resId, record.AIMsg)
+			for _, res := range resList {
+				err = stream.Send(res)
 				if err != nil {
 					s.log.Error(err)
-				} else {
-					resId := uuid.New().String()
-					startRes := app.buildChatCompletionStreamResponse(resId, "", "")
-					endRes := app.buildChatCompletionStreamResponse(resId, "", "stop")
-					err = stream.Send(startRes)
-					if err != nil {
-						s.log.Error(err)
-						return err
-					}
-					resList := app.buildChatCompletionStreamResponseList(resId, record.AIMsg)
-					for _, res := range resList {
-						err = stream.Send(res)
-						if err != nil {
-							s.log.Error(err)
-							return err
-						}
-					}
-					err = stream.Send(endRes)
-					if err != nil {
-						s.log.Error(err)
-						return err
-					}
-					return nil
+					return err
 				}
 			}
-		}
+			err = stream.Send(endRes)
+			if err != nil {
+				s.log.Error(err)
+				return err
+			}
+			return nil
 	}
-
 	client := app.getOpenaiClient()
 	req, _, currTokens, currMessage, err := app.buildChatCompletionRequest(in, false)
 	chatStream, err := client.CreateChatCompletionStream(stream.Context(), req)
@@ -336,38 +289,13 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 			return
 		}
 	}()
-	/*go func() {
-		//s.busMetrics.QuestionsTotalCounter.Inc()
-		records := &data.ChatRecord{
-			UserMsg:         in.Message,
-			UserMsgTokens:   currTokens,
-			UserMsgKeywords: keywords,
-			AIMsg:           completionContent,
-			AIMsgTokens:     resultTokens,
-			ReqTokens:       tokens,
-			CreateAt:        time.Now().Unix(),
-		}
-		err := s.data.Add(records)
+	go func() {
+		//保存到向量数据库
+		err = s.vectorData.UpsertData(context.Background(), in.Message)
 		if err != nil {
 			s.log.Error(err)
 			return
 		}
-		//保存到向量数据库
-		if len(keywords) > 0 {
-			list := []*vector_data.ChatRecord{
-				{
-					ID: strconv.FormatInt(records.ID, 10),
-					KVs: map[string]string{
-						"keywords": strings.Join(keywords, ","),
-					},
-				},
-			}
-			err = s.vectorData.UpsertData(context.Background(), list)
-			if err != nil {
-				s.log.Error(err)
-				return
-			}
-		}
-	}()*/
+	}()
 	return nil
 }

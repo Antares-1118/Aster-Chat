@@ -2,68 +2,84 @@ package vector_data
 
 import (
 	"ai-chat-service/pkg/config"
+	"bytes"
 	"context"
-	"github.com/tencent/vectordatabase-sdk-go/tcvectordb"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"time"
 )
 
 const CHAT_RECORDS = "chat_records"
 
 type ChatRecord struct {
-	ID  string
-	KVs map[string]string
+	text string
 }
 type IChatRecordsData interface {
-	UpsertData(ctx context.Context, list []*ChatRecord) error
-	QueryData(ctx context.Context, text map[string][]string) (id string, score float32, err error)
+	UpsertData(ctx context.Context, text string) error
+	QueryData(ctx context.Context, text string) (db_text string, score float32, err error)
 }
 
 type chatRecordsData struct {
-	config   *config.Config
-	vectorDB *tcvectordb.Client
+	config *config.Config
+	client *http.Client
 }
 
-func NewChatRecordsData(config *config.Config, vectorDB *tcvectordb.Client) IChatRecordsData {
+func NewChatRecordsData(config *config.Config) IChatRecordsData {
 	return &chatRecordsData{
-		config:   config,
-		vectorDB: vectorDB,
+		config: config,
+		client: &http.Client{Timeout: 30 * time.Second},
 	}
 }
-func (data *chatRecordsData) UpsertData(ctx context.Context, list []*ChatRecord) error {
-	database := data.config.VectorDB.Database
-	collection := CHAT_RECORDS
-	coll := data.vectorDB.Database(database).Collection(collection)
-	documentList := make([]tcvectordb.Document, 0, len(list))
-	for _, l := range list {
-		doc := tcvectordb.Document{
-			Id: l.ID,
-		}
-		doc.Fields = make(map[string]tcvectordb.Field, len(l.KVs))
-		for k, v := range l.KVs {
-			doc.Fields[k] = tcvectordb.Field{Val: v}
-		}
-		documentList = append(documentList, doc)
-	}
-	_, err := coll.Upsert(ctx, documentList)
+
+func (d *chatRecordsData) post(ctx context.Context, path, text string, result any) error {
+	body, err := json.Marshal(map[string]string{"key": text})
 	if err != nil {
 		return err
 	}
+	req, err := http.NewRequestWithContext(
+		ctx, http.MethodPost, d.config.VectorDB.Url+path, bytes.NewReader(body),
+	)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := d.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("vecdb HTTP 状态码: %d", resp.StatusCode)
+	}
+	if result != nil {
+		return json.NewDecoder(resp.Body).Decode(result)
+	}
 	return nil
 }
-func (data *chatRecordsData) QueryData(ctx context.Context, text map[string][]string) (id string, score float32, err error) {
-	database := data.config.VectorDB.Database
-	collection := CHAT_RECORDS
-	coll := data.vectorDB.Database(database).Collection(collection)
-	result, err := coll.SearchByText(ctx, text, &tcvectordb.SearchDocumentParams{
-		Params: &tcvectordb.SearchDocParams{Ef: 100},
-		Limit:  1,
-	})
-	if err != nil {
+
+func (d *chatRecordsData) UpsertData(ctx context.Context, text string) error {
+	return d.post(ctx, "/embed", text, nil)
+}
+func (d *chatRecordsData) QueryData(ctx context.Context, text string) (string, float32, error) {
+	var result struct {
+		Documents          [][]string   `json:"documents"`
+		CosineSimilarities [][]*float32 `json:"cosine_similarities"`
+	}
+	if err := d.post(ctx, "/search", text, &result); err != nil {
 		return "", 0, err
 	}
-	if len(result.Documents) > 0 && len(result.Documents[0]) > 0 {
-		doc := result.Documents[0][0]
-		return doc.Id, doc.Score, nil
-
+	if len(result.Documents) == 0 || len(result.Documents[0]) == 0 {
+		return "", 0, nil
 	}
-	return "", 0, nil
+
+	var score float32
+	if len(result.CosineSimilarities) > 0 &&
+		len(result.CosineSimilarities[0]) > 0 &&
+		result.CosineSimilarities[0][0] != nil {
+		score = *result.CosineSimilarities[0][0]
+	}
+	return result.Documents[0][0], score, nil
 }

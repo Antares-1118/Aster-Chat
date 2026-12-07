@@ -5,6 +5,8 @@ services:
     environment:
       PORT: 3002
     deploy:
+      restart_policy:
+              condition: none
       mode: replicated
       replicas: 2
       endpoint_mode: vip
@@ -12,32 +14,11 @@ services:
         parallelism: 2
         order: start-first
     command: ["sh","-c","nuxt --port 3002 --module tokenizer.py --workers 2"]
-  keywords:
-    image: 192.168.175.130:5000/chat/keywords-filter:1.0.0
-    deploy:
-      mode: replicated
-      replicas: 2
-      endpoint_mode: vip
-      update_config:
-        parallelism: 2
-        order: start-first
-      rollback_config:
-        parallelism: 2
-        order: start-first
-    healthcheck:
-      test: ["CMD", "grpc_health_probe","-addr=127.0.0.1:50051"]
-      interval: 5s
-      timeout: 1s
-      retries: 3
-      start_period: 1s
-    configs:
-      - source: chat-keywords-conf
-        target: /app/config.yaml
-      - source: chat-keywords-dict
-        target: /app/dict.txt
   sensitive:
     image: 192.168.175.130:5000/chat/keywords-filter:1.0.0
     deploy:
+      restart_policy:
+          condition: none
       mode: replicated
       replicas: 2
       endpoint_mode: vip
@@ -64,6 +45,8 @@ services:
   ai-chat-service:
     image: 192.168.175.130:5000/chat/ai-chat-service:1.0.0
     deploy:
+      restart_policy:
+          condition: none
       mode: replicated
       replicas: 2
       endpoint_mode: vip
@@ -89,6 +72,8 @@ services:
     ports: 
       - "7080:80"
     deploy:
+      restart_policy:
+          condition: none
       mode: replicated
       replicas: 2
       endpoint_mode: vip
@@ -114,6 +99,8 @@ services:
     ports: 
       - "8084"
     deploy:
+      restart_policy:
+          condition: none
       mode: replicated
       replicas: 2
       endpoint_mode: vip
@@ -139,6 +126,8 @@ services:
     ports: 
       - "6379:6379"
     deploy:
+      restart_policy:
+          condition: none
       mode: replicated
       replicas: 1
       endpoint_mode: vip
