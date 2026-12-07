@@ -7,11 +7,11 @@ import (
 
 type IChatRecordsData interface {
 	Add(record *ChatRecord) error
-	GetByQuestion(id int64) (record *ChatRecord, err error)
+	GetByQuestion(question string) (record *ChatRecord, err error)
 }
 
 type ChatRecord struct {
-	Question        string   `json:"id"`
+	ID              int64    `json:"id"`
 	UserMsg         string   `json:"user_msg"`
 	UserMsgTokens   int      `json:"user_msg_tokens"`
 	UserMsgKeywords []string `json:"user_msg_keywords"`
@@ -40,9 +40,9 @@ func (data *chatRecordsData) Add(cr *ChatRecord) (err error) {
 	cr.ID, _ = res.LastInsertId()
 	return
 }
-func (data *chatRecordsData) GetById(id int64) (cr *ChatRecord, err error) {
-	sqlStr := "select id,user_msg,user_msg_tokens,user_msg_keywords,ai_msg,ai_msg_tokens,req_tokens,create_at from chat_records where id = ?"
-	row := data.db.QueryRow(sqlStr, id)
+func (data *chatRecordsData) GetByQuestion(question string) (cr *ChatRecord, err error) {
+	sqlStr := "select id,user_msg,user_msg_tokens,user_msg_keywords,ai_msg,ai_msg_tokens,req_tokens,create_at from chat_records where user_msg = ? order by id desc limit 1"
+	row := data.db.QueryRow(sqlStr, question)
 	cr = &ChatRecord{}
 	var keywords string
 	err = row.Scan(&cr.ID, &cr.UserMsg, &cr.UserMsgTokens, &keywords, &cr.AIMsg, &cr.AIMsgTokens, &cr.ReqTokens, &cr.CreateAt)

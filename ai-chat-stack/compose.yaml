@@ -65,7 +65,7 @@ services:
       retries: 3
       start_period: 1s
     configs:
-      - source: chat-ai-chat-service-confv9
+      - source: chat-ai-chat-service-confv10
         target: /app/config.yaml
   ai-chat-backend:
     image: 192.168.175.130:5000/chat/ai-chat-backend:1.0.0
@@ -92,7 +92,7 @@ services:
       retries: 3
       start_period: 1s
     configs:
-      - source: chat-ai-chat-backend-confv9
+      - source: chat-ai-chat-backend-confv10
         target: /app/config.yaml
   openai-api-proxy:
     image: 192.168.175.130:5000/chat/openai-api-proxy:1.0.0
@@ -143,17 +143,13 @@ services:
       - source: chat-ai-kvstore-conf
         target: /app/config.ini
 configs: 
-  chat-keywords-conf:
-    file: ./configs/keywords.yaml
-  chat-keywords-dict:
-    file: ./configs/keyword-dict.txt 
   chat-sensitive-conf:
     file: ./configs/sensitive.yaml
   chat-sensitive-dict:
     file: ./configs/sensitive-dict.txt
-  chat-ai-chat-service-confv9:
+  chat-ai-chat-service-confv10:
     file: ./configs/ai-chat-service.yaml
-  chat-ai-chat-backend-confv9:
+  chat-ai-chat-backend-confv10:
     file: ./configs/ai-chat-backend.yaml
   chat-ai-openai-api-proxy-conf:
     file: ./configs/openai-api-proxy.yaml

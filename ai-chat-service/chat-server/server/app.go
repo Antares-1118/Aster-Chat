@@ -96,7 +96,7 @@ func (s *chatService) newApp(in *proto.ChatCompletionRequest, contextCache chat_
 
 }
 
-func (a *app) keywords(in *proto.ChatCompletionRequest) []string {
+/*func (a *app) keywords(in *proto.ChatCompletionRequest) []string {
 	//初始化keywordsClient连接池
 	pool := keywords_filter.GetKeywordsClientPool()
 	//获取一个链接
@@ -119,7 +119,7 @@ func (a *app) keywords(in *proto.ChatCompletionRequest) []string {
 	}
 	//返回关键词
 	return res.Keywords
-}
+}*/
 
 func (a *app) sensitive(in *proto.ChatCompletionRequest) (ok bool, msg string, err error) {
 	pool := keywords_filter.GetSenstiveClientPool()

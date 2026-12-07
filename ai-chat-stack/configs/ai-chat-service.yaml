@@ -56,7 +56,7 @@ dependOn:
     address: "http://tokenizer:3002"
 vectorDB:
   # 访问地址
-  url: "http://lb-4u4r1fk4-1ys6gv3rpmdan420.clb.ap-guangzhou.tencentclb.com:60000"
+  url: "http://192.168.175.130:8001"
   # 用户名
   username: "root"
   # 密码

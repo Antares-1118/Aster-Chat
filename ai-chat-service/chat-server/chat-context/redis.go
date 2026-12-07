@@ -83,3 +83,7 @@ func (c *redisCache) Close() {
 	pool := predis.GetPool()
 	pool.Put(c.redisClient)
 }
+
+func (c *redisCache) Get_QA(question string) (string, error) {
+	return c.redisClient.Get(context.Background(), question).Result()
+}

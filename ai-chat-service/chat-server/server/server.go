@@ -11,7 +11,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"strconv"
 
 	"github.com/google/uuid"
 
@@ -54,13 +53,13 @@ func (s *chatService) ChatCompletion(ctx context.Context, in *proto.ChatCompleti
 	db_text, score, err := s.vectorData.QueryData(context.Background(), in.Message)
 	if err != nil {
 		s.log.Error(err)
-	} 
+	}
 	if score > 0.99 {
-		record, err := s.data.GetById(db_text)
+		record, err := redisContextCache.Get_QA(db_text)
 		if err != nil {
 			s.log.Error(err)
 		} else {
-			res := app.buildChatCompletionResponse(record.AIMsg)
+			res := app.buildChatCompletionResponse(record)
 			return res, nil
 		}
 	}
@@ -173,10 +172,10 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 	db_text, score, err := s.vectorData.QueryData(context.Background(), in.Message)
 	if err != nil {
 		s.log.Error(err)
-	} 
+	}
 	if score > 0.99 {
 		//在数据库找记录所对应的id,如果有直接返回流式响应
-		record, err := s.data.GetById(db_text)
+		record, err := redisContextCache.Get_QA(db_text)
 		if err != nil {
 			s.log.Error(err)
 		} else {
@@ -188,7 +187,7 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 				s.log.Error(err)
 				return err
 			}
-			resList := app.buildChatCompletionStreamResponseList(resId, record.AIMsg)
+			resList := app.buildChatCompletionStreamResponseList(resId, record)
 			for _, res := range resList {
 				err = stream.Send(res)
 				if err != nil {
@@ -202,6 +201,7 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 				return err
 			}
 			return nil
+		}
 	}
 	client := app.getOpenaiClient()
 	req, _, currTokens, currMessage, err := app.buildChatCompletionRequest(in, false)

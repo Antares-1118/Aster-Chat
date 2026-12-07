@@ -3,6 +3,9 @@ import math
 import chromadb
 from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
 
+import os
+os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
+
 ef = SentenceTransformerEmbeddingFunction(model_name="BAAI/bge-small-zh-v1.5")
 client = chromadb.PersistentClient(path="./chroma_db")
 col = client.get_or_create_collection(name="key_store", embedding_function=ef)

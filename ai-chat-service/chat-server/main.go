@@ -44,8 +44,6 @@ func main() {
 	mysql.InitMysql(cnf)
 	//初始化Redis
 	redis.InitRedisPool(cnf)
-	//初始化向量数据库
-	vector.InitDB(cnf)
 
 	recordsData := data.NewChatRecordsData(mysql.GetDB())
 
