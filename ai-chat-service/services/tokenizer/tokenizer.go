@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/sashabaranov/go-openai"
 )
@@ -16,7 +17,7 @@ type tokensInfo struct {
 	Msg    string `json:"msg"`
 }
 
-var httpClient = &http.Client{}
+var httpClient = &http.Client{Timeout: 15 * time.Second}
 
 func GetTokens(message *openai.ChatCompletionMessage, model string) (int, error) {
 	cnf := config.GetConfig()
@@ -39,6 +40,10 @@ func postJSON(url string, requestData *openai.ChatCompletionMessage, responseDat
 	resp, err := httpClient.Post(url, "application/json", bytes.NewReader(requestBody))
 	if err != nil {
 		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("tokenizer HTTP status: %d", resp.StatusCode)
 	}
 	return json.NewDecoder(resp.Body).Decode(responseData)
 }

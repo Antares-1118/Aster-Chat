@@ -10,9 +10,10 @@ import (
 	"ai-chat-service/services/tokenizer"
 	"context"
 	"encoding/json"
-	"io"
-	"google.golang.org/grpc/metadata"
 	"github.com/google/uuid"
+	"google.golang.org/grpc/metadata"
+	"io"
+	"strconv"
 
 	"github.com/golang/protobuf/jsonpb"
 	"github.com/sashabaranov/go-openai"
@@ -182,6 +183,19 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 		if err != nil {
 			s.log.Error(err)
 		} else {
+			// Estimate the avoided model request using this prompt and cached answer.
+			_, promptTokens, _, _, statsErr := app.buildChatCompletionRequest(in, false)
+			if statsErr != nil {
+				s.log.Error(statsErr)
+			} else {
+				cachedMessage := openai.ChatCompletionMessage{Role: openai.ChatMessageRoleAssistant, Content: record}
+				completionTokens, tokenErr := tokenizer.GetTokens(&cachedMessage, app.openaiConf.Model)
+				if tokenErr != nil {
+					s.log.Error(tokenErr)
+				} else {
+					setTokenStats(stream, 0, promptTokens+completionTokens)
+				}
+			}
 			resId := uuid.New().String()
 			startRes := app.buildChatCompletionStreamResponse(resId, "", "")
 			endRes := app.buildChatCompletionStreamResponse(resId, "", "stop")
@@ -210,7 +224,10 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 		}
 	}
 	client := app.getOpenaiClient()
-	req, _, currTokens, currMessage, err := app.buildChatCompletionRequest(in, false)
+	req, promptTokens, currTokens, currMessage, err := app.buildChatCompletionRequest(in, false)
+	if err != nil {
+		return err
+	}
 	chatStream, err := client.CreateChatCompletionStream(stream.Context(), req)
 	if err != nil {
 		//s.busMetrics.ErrQuestionsTotalCounter.Inc()
@@ -235,6 +252,10 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 		}
 		if resultID == "" {
 			resultID = resp.ID
+		}
+		// Skip usage-only chunks without choices instead of panicking before trailers.
+		if len(resp.Choices) == 0 {
+			continue
 		}
 		completionContent += resp.Choices[0].Delta.Content
 		res := &proto.ChatCompletionStreamResponse{}
@@ -268,6 +289,8 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 		s.log.Error(err)
 		return err
 	}
+
+	setTokenStats(stream, promptTokens+resultTokens, 0)
 
 	go func() {
 		reqContext := &chat_context.ChatMessage{
@@ -307,4 +330,12 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 		}
 	}()
 	return nil
+}
+
+// Token counts are local estimates, not provider billing usage.
+func setTokenStats(stream proto.Chat_ChatCompletionStreamServer, consumed, saved int) {
+	stream.SetTrailer(metadata.Pairs(
+		"consumed-tokens", strconv.Itoa(consumed),
+		"saved-tokens", strconv.Itoa(saved),
+	))
 }

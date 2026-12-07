@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"time"
 
 	ai_chat_service_proto "ai-chat-backend/services/ai-chat-service/proto"
@@ -45,6 +46,8 @@ type ChatMessageRequestOptions struct {
 }
 
 type ChatMessage struct {
+	ConsumedTokens  *int                                                `json:"consumedTokens,omitempty"`
+	SavedTokens     *int                                                `json:"savedTokens,omitempty"`
 	ID              string                                              `json:"id"`
 	Text            string                                              `json:"text"`
 	Role            string                                              `json:"role"`
@@ -53,7 +56,7 @@ type ChatMessage struct {
 	Detail          *ai_chat_service_proto.ChatCompletionStreamResponse `json:"detail"`
 	TokenCount      int                                                 `json:"tokenCount"`
 	ParentMessageId string                                              `json:"parentMessageId"`
-	Source 			string 												`json:"source,omitempty"`
+	Source          string                                              `json:"source,omitempty"`
 }
 
 func NewChatService(config *config.Config, log log.ILogger) (*ChatService, error) {
@@ -134,12 +137,43 @@ func (chat *ChatService) ChatProcess(ctx *gin.Context) {
 
 	if values := headers.Get("answer-source"); len(values) > 0 {
 		result.Source = values[0]
-	}	
+	}
 	firstChunk := true
 	ctx.Header("Content-type", "application/octet-stream")
 	for {
 		rsp, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
+			trailer := stream.Trailer()
+			readCount := func(key string) *int {
+				values := trailer.Get(key)
+				if len(values) == 0 {
+					return nil
+				}
+				count, parseErr := strconv.Atoi(values[0])
+				if parseErr != nil || count < 0 {
+					return nil
+				}
+				return &count
+			}
+			result.ConsumedTokens = readCount("consumed-tokens")
+			result.SavedTokens = readCount("saved-tokens")
+			if result.ConsumedTokens == nil && result.SavedTokens == nil {
+				return
+			}
+			result.Delta = ""
+			bts, marshalErr := json.Marshal(result)
+			if marshalErr != nil {
+				chat.log.Error(marshalErr)
+				return
+			}
+			if !firstChunk {
+				bts = append([]byte("\n"), bts...)
+			}
+			if _, writeErr := ctx.Writer.Write(bts); writeErr != nil {
+				chat.log.Error(writeErr)
+				return
+			}
+			ctx.Writer.Flush()
 			return
 		}
 

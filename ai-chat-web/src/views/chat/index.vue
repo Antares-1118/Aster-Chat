@@ -37,6 +37,51 @@ const { usingContext, toggleUsingContext } = useUsingContext()
 const { uuid } = route.params as { uuid: string }
 
 const dataSources = computed(() => chatStore.getChatByUuid(+uuid))
+// Totals cover retained answers in this conversation, not account billing.
+const tokenTotals = computed(() => dataSources.value.reduce((totals, item) => {
+  if (!item.inversion && item.source !== 'filter') {
+    totals.consumed += item.consumedTokens ?? 0
+    if (item.consumedTokens === undefined && item.source !== 'cache')
+      totals.missing += 1
+  }
+  return totals
+}, { consumed: 0, missing: 0 }))
+
+// A network chunk can end halfway through a JSON record.
+function lastCompleteChatRecord(text: string) {
+  const lines = text.trim().split('\n')
+  for (let i = lines.length - 1; i >= 0; i--) {
+    try {
+      const data = JSON.parse(lines[i])
+      if (typeof data.text === 'string')
+        return data
+    }
+    catch { /* Wait for the rest of this record. */ }
+  }
+  return undefined
+}
+
+function applyFinalTokenStats(response: unknown, index: number) {
+  if (typeof response !== 'string')
+    return
+  const lines = response.trim().split('\n')
+  for (let i = lines.length - 1; i >= 0; i--) {
+    try {
+      const data = JSON.parse(lines[i])
+      if (typeof data.consumedTokens !== 'number' && typeof data.savedTokens !== 'number')
+        continue
+      const patch: Partial<Chat.Chat> = {}
+      if (typeof data.consumedTokens === 'number')
+        patch.consumedTokens = data.consumedTokens
+      if (typeof data.savedTokens === 'number')
+        patch.savedTokens = data.savedTokens
+      updateChatSome(+uuid, index, patch)
+      return
+    }
+    catch { /* Ignore incomplete JSON lines. */ }
+  }
+}
+
 const conversationList = computed(() => dataSources.value.filter(item => (!item.inversion && !item.error)))
 
 const prompt = ref<string>('')
@@ -109,27 +154,27 @@ async function onConversation() {
   try {
     let lastText = ''
     const fetchChatAPIOnce = async () => {
-      await fetchChatAPIProcess<Chat.ConversationResponse>({
+      const response = await fetchChatAPIProcess<Chat.ConversationResponse>({
         prompt: message,
         options,
         signal: controller.signal,
         onDownloadProgress: ({ event }) => {
           const xhr = event.target
           const { responseText } = xhr
-          // Always process the final line
-          const lastIndex = responseText.lastIndexOf('\n', responseText.length - 2)
-          let chunk = responseText
-          if (lastIndex !== -1)
-            chunk = responseText.substring(lastIndex)
           try {
-            const data = JSON.parse(chunk)
+            const data = lastCompleteChatRecord(responseText)
+            if (!data)
+              return
+            const previous = getChatByUuidAndIndex(+uuid, dataSources.value.length - 1)
             updateChat(
               +uuid,
               dataSources.value.length - 1,
               {
                 dateTime: new Date().toLocaleString(),
-                text: lastText + data.text ?? '',
+                text: lastText + (data.text ?? ''),
                 source: data.source,
+                consumedTokens: data.consumedTokens ?? previous?.consumedTokens,
+                savedTokens: data.savedTokens ?? previous?.savedTokens,
                 model: data.detail?.model,
                 inversion: false,
                 error: false,
@@ -139,7 +184,7 @@ async function onConversation() {
               },
             )
 
-            if (openLongReply && data.detail.choices[0].finish_reason === 'length') {
+            if (openLongReply && data.detail?.choices?.[0]?.finish_reason === 'length') {
               options.parentMessageId = data.id
               lastText = data.text
               message = ''
@@ -153,6 +198,7 @@ async function onConversation() {
           }
         },
       })
+      applyFinalTokenStats(response, dataSources.value.length - 1)
     }
 
     await fetchChatAPIOnce()
@@ -241,27 +287,27 @@ async function onRegenerate(index: number) {
   try {
     let lastText = ''
     const fetchChatAPIOnce = async () => {
-      await fetchChatAPIProcess<Chat.ConversationResponse>({
+      const response = await fetchChatAPIProcess<Chat.ConversationResponse>({
         prompt: message,
         options,
         signal: controller.signal,
         onDownloadProgress: ({ event }) => {
           const xhr = event.target
           const { responseText } = xhr
-          // Always process the final line
-          const lastIndex = responseText.lastIndexOf('\n', responseText.length - 2)
-          let chunk = responseText
-          if (lastIndex !== -1)
-            chunk = responseText.substring(lastIndex)
           try {
-            const data = JSON.parse(chunk)
+            const data = lastCompleteChatRecord(responseText)
+            if (!data)
+              return
+            const previous = getChatByUuidAndIndex(+uuid, index)
             updateChat(
               +uuid,
               index,
               {
                 dateTime: new Date().toLocaleString(),
-                text: lastText + data.text ?? '',
+                text: lastText + (data.text ?? ''),
                 source: data.source,
+                consumedTokens: data.consumedTokens ?? previous?.consumedTokens,
+                savedTokens: data.savedTokens ?? previous?.savedTokens,
                 model: data.detail?.model,
                 inversion: false,
                 error: false,
@@ -271,7 +317,7 @@ async function onRegenerate(index: number) {
               },
             )
 
-            if (openLongReply && data.detail.choices[0].finish_reason === 'length') {
+            if (openLongReply && data.detail?.choices?.[0]?.finish_reason === 'length') {
               options.parentMessageId = data.id
               lastText = data.text
               message = ''
@@ -283,6 +329,7 @@ async function onRegenerate(index: number) {
           }
         },
       })
+      applyFinalTokenStats(response, index)
     }
     await fetchChatAPIOnce()
   }
@@ -501,7 +548,12 @@ onUnmounted(() => {
                 :date-time="item.dateTime"
                 :text="item.text"
                 :source="item.source"
+                :consumed-tokens="item.consumedTokens"
+                :saved-tokens="item.savedTokens"
                 :model="item.model"
+                :stats-pending="loading"
+                :total-consumed-tokens="tokenTotals.consumed"
+                :missing-token-count="tokenTotals.missing"
                 :inversion="item.inversion"
                 :error="item.error"
                 :loading="item.loading"

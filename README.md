@@ -60,7 +60,7 @@ docker push 192.168.175.130:5000/chat/ai-chat-service:1.0.0
 
 cd ai-chat-backend
 docker build -t 192.168.175.130:5000/chat/ai-chat-backend:1.0.0 .
-docker push 192.168.175.130:5000/chatai-chat-backend:1.0.0
+docker push 192.168.175.130:5000/chat/ai-chat-backend:1.0.0
 
 cd openai-api-proxy
 docker build -t 192.168.175.130:5000/chat/openai-api-proxy:1.0.0 .

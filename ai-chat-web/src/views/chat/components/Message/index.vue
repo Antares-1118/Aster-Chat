@@ -17,6 +17,11 @@ interface Props {
   loading?: boolean
   source?: Chat.AnswerSource
   model?: string
+  consumedTokens?: number
+  savedTokens?: number
+  statsPending?: boolean
+  totalConsumedTokens?: number
+  missingTokenCount?: number
 }
 
 interface Emit {
@@ -116,6 +121,23 @@ function handleRegenerate() {
       >
         {{ sourceLabel }}
       </span>
+        <span v-if="!inversion && source !== 'filter'" class="ml-2">
+          <template v-if="consumedTokens !== undefined">
+            本次消耗{{ source === 'cache' ? '' : '≈' }}{{ consumedTokens }} tokens
+          </template>
+          <template v-else-if="source === 'cache'">本次消耗0 tokens</template>
+          <template v-else>{{ statsPending ? 'token统计中…' : 'token统计未返回' }}</template>
+        </span>
+        <span v-if="!inversion && source === 'cache' && savedTokens !== undefined" class="ml-2">
+          · 预计节省≈{{ savedTokens }} tokens
+        </span>
+        <span v-if="!inversion && source === 'cache' && savedTokens === undefined" class="ml-2">
+          · {{ statsPending ? '节省量统计中…' : '节省量未返回' }}
+        </span>
+        <span v-if="!inversion && totalConsumedTokens !== undefined" class="ml-2">
+          · 本会话累计消耗≈{{ totalConsumedTokens }} tokens
+          <template v-if="missingTokenCount">（{{ missingTokenCount }}条统计不完整）</template>
+        </span>
       </p>
       <div
         class="flex items-end gap-1 mt-2"

@@ -11,6 +11,8 @@ declare namespace Chat {
 		conversationOptions?: ConversationRequest | null
 		requestOptions: { prompt: string; options?: ConversationRequest | null }
 		source?: AnswerSource
+		consumedTokens?: number
+		savedTokens?: number
 		model?: string
 	}
 
@@ -47,5 +49,7 @@ declare namespace Chat {
 		role: string
 		text: string
 		source?: AnswerSource
+		consumedTokens?: number
+		savedTokens?: number
 	}
 }
