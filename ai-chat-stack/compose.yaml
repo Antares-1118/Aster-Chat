@@ -5,8 +5,6 @@ services:
     environment:
       PORT: 3002
     deploy:
-      restart_policy:
-              condition: none
       mode: replicated
       replicas: 2
       endpoint_mode: vip
@@ -17,8 +15,6 @@ services:
   sensitive:
     image: 192.168.175.130:5000/chat/keywords-filter:1.0.0
     deploy:
-      restart_policy:
-          condition: none
       mode: replicated
       replicas: 2
       endpoint_mode: vip
@@ -55,8 +51,6 @@ services:
       placement:
         constraints:
           - node.hostname == ubuntu
-      restart_policy:
-          condition: none
       update_config:
         parallelism: 1
         order: stop-first
@@ -72,8 +66,6 @@ services:
   ai-chat-service:
     image: 192.168.175.130:5000/chat/ai-chat-service:1.0.0
     deploy:
-      restart_policy:
-          condition: none
       mode: replicated
       replicas: 2
       endpoint_mode: vip
@@ -99,8 +91,6 @@ services:
     ports: 
       - "7080:80"
     deploy:
-      restart_policy:
-          condition: none
       mode: replicated
       replicas: 2
       endpoint_mode: vip
@@ -126,8 +116,6 @@ services:
     ports: 
       - "8084"
     deploy:
-      restart_policy:
-          condition: none
       mode: replicated
       replicas: 2
       endpoint_mode: vip
@@ -153,8 +141,6 @@ services:
     ports: 
       - "6379:6379"
     deploy:
-      restart_policy:
-          condition: none
       mode: replicated
       replicas: 1
       endpoint_mode: vip
