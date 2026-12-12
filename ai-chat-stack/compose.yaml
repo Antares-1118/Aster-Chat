@@ -12,6 +12,27 @@ services:
         parallelism: 2
         order: start-first
     command: ["sh","-c","nuxt --port 3002 --module tokenizer.py --workers 2"]
+  keywords:
+    image: 192.168.175.130:5000/chat/keywords:1.0.0
+    deploy:
+      mode: replicated
+      replicas: 2
+      endpoint_mode: vip
+      update_config:
+        parallelism: 2
+        order: start-first
+      rollback_config:
+        parallelism: 2
+        order: start-first
+    healthcheck:
+      test: ["CMD", "python3", "/app/healthcheck.py"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    configs:
+      - source: chat-keywords-conf
+        target: /app/config.yaml
   sensitive:
     image: 192.168.175.130:5000/chat/keywords-filter:1.0.0
     deploy:
@@ -38,13 +59,10 @@ services:
       - source: chat-sensitive-dict
         target: /app/dict.txt
   
-  ai-chat-vecdb:
-    image: 192.168.175.130:5000/chat/ai-chat-vecdb:1.0.0
+  embedding:
+    image: 192.168.175.130:5000/chat/embedding:1.0.0
     volumes:
-      - type: bind
-        source: /home/hjz/ai-assistant/ai-chat-vecdb/chroma_db
-        target: /app/chroma_db
-      - vecdb-model-cache:/app/model_cache
+      - embedding-model-cache:/app/model_cache
     deploy:
       mode: replicated
       replicas: 1
@@ -58,7 +76,7 @@ services:
         parallelism: 1
         order: stop-first
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=5)"]
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=5)"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -84,7 +102,7 @@ services:
       retries: 3
       start_period: 1s
     configs:
-      - source: chat-ai-chat-service-confv11
+      - source: chat-ai-chat-service-confv13
         target: /app/config.yaml
   ai-chat-backend:
     image: 192.168.175.130:5000/chat/ai-chat-backend:1.0.0
@@ -136,37 +154,56 @@ services:
     configs:
       - source: chat-ai-openai-api-proxy-conf
         target: /app/config.yaml
+  kvstore-gateway:
+    image: 192.168.175.130:5000/chat/kvstore-gateway:1.0.0
+    command: ["--listen", "0.0.0.0:50051", "--host", "kvstore", "--port", "6379"]
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
   kvstore:
     image: 192.168.175.130:5000/chat/kvstore:1.0.0
-    ports: 
-      - "6379:6379"
     deploy:
-      mode: replicated
       replicas: 1
-      endpoint_mode: vip
+      placement:
+        constraints:
+          - node.hostname == ubuntu
       update_config:
         parallelism: 1
-        order: start-first
+        order: stop-first
       rollback_config:
         parallelism: 1
-        order: start-first
-    entrypoint: ["./kvstore"]
+        order: stop-first
+    volumes:
+      - kvstore-data:/data
     command: ["/app/config.ini"]
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; s=socket.create_connection(('127.0.0.1',6379),3); s.sendall(b'*2\\r\\n$$3\\r\\nGET\\r\\n$$10\\r\\n__health__\\r\\n'); assert s.recv(128).startswith(b'$$')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     configs:
-      - source: chat-ai-kvstore-conf
+      - source: chat-ai-kvstore-confv2
         target: /app/config.ini
+
 configs: 
+  chat-keywords-conf:
+    file: ./configs/keywords.yaml
   chat-sensitive-conf:
     file: ./configs/sensitive.yaml
   chat-sensitive-dict:
     file: ./configs/sensitive-dict.txt
-  chat-ai-chat-service-confv11:
+  chat-ai-chat-service-confv13:
     file: ./configs/ai-chat-service.yaml
   chat-ai-chat-backend-confv10:
     file: ./configs/ai-chat-backend.yaml
   chat-ai-openai-api-proxy-conf:
     file: ./configs/openai-api-proxy.yaml
-  chat-ai-kvstore-conf:
+  chat-ai-kvstore-confv2:
     file: ./configs/kvstore.ini
 volumes:
-  vecdb-model-cache:
+  kvstore-data:
+  embedding-model-cache:
+    name: ai-chat-stack_vecdb-model-cache
