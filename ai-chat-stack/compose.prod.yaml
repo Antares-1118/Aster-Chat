@@ -1,0 +1,209 @@
+version: "3.8"
+services: 
+  tokenizer:
+    image: 192.168.175.130:5000/chat/tokenizer:1.0.0
+    environment:
+      PORT: 3002
+    deploy:
+      mode: replicated
+      replicas: 2
+      endpoint_mode: vip
+      update_config:
+        parallelism: 2
+        order: start-first
+    command: ["sh","-c","nuxt --port 3002 --module tokenizer.py --workers 2"]
+  keywords:
+    image: 192.168.175.130:5000/chat/keywords:c59055c196815bcaca62e854da416308901364d1
+    deploy:
+      mode: replicated
+      replicas: 2
+      endpoint_mode: vip
+      update_config:
+        parallelism: 2
+        order: start-first
+      rollback_config:
+        parallelism: 2
+        order: start-first
+    healthcheck:
+      test: ["CMD", "python3", "/app/healthcheck.py"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    configs:
+      - source: chat-keywords-conf
+        target: /app/config.yaml
+  sensitive:
+    image: 192.168.175.130:5000/chat/keywords-filter:1.0.0
+    deploy:
+      mode: replicated
+      replicas: 2
+      endpoint_mode: vip
+      update_config:
+        parallelism: 2
+        order: start-first
+      rollback_config:
+        parallelism: 2
+        order: start-first
+    entrypoint: ["./keywords-filter"]
+    command: ["--config=config.yaml","--dict=dict.txt"]
+    healthcheck:
+      test: ["CMD", "grpc_health_probe","-addr=127.0.0.1:50051"]
+      interval: 5s
+      timeout: 1s
+      retries: 3
+      start_period: 1s
+    configs:
+      - source: chat-sensitive-conf
+        target: /app/config.yaml
+      - source: chat-sensitive-dict
+        target: /app/dict.txt
+  
+  embedding:
+    image: 192.168.175.130:5000/chat/embedding:1.0.0
+    volumes:
+      - embedding-model-cache:/app/model_cache
+    deploy:
+      mode: replicated
+      replicas: 1
+      placement:
+        constraints:
+          - node.hostname == hjz
+      update_config:
+        parallelism: 1
+        order: stop-first
+      rollback_config:
+        parallelism: 1
+        order: stop-first
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15m
+  ai-chat-service:
+    image: 192.168.175.130:5000/chat/ai-chat-service:1.0.0
+    deploy:
+      mode: replicated
+      replicas: 2
+      endpoint_mode: vip
+      update_config:
+        parallelism: 2
+        order: start-first
+      rollback_config:
+        parallelism: 2
+        order: start-first
+    entrypoint: ["./ai-chat-service"]
+    command: ["--config=config.yaml"]
+    healthcheck:
+      test: ["CMD", "grpc_health_probe","-addr=127.0.0.1:50051"]
+      interval: 5s
+      timeout: 1s
+      retries: 3
+      start_period: 1s
+    configs:
+      - source: chat-ai-chat-service-confv13
+        target: /app/config.yaml
+  ai-chat-backend:
+    image: 192.168.175.130:5000/chat/ai-chat-backend:1.0.0
+    ports: 
+      - "7080:80"
+    deploy:
+      mode: replicated
+      replicas: 2
+      endpoint_mode: vip
+      update_config:
+        parallelism: 2
+        order: start-first
+      rollback_config:
+        parallelism: 2
+        order: start-first
+    entrypoint: ["./ai-chat-backend"]
+    command: ["--config=config.yaml"]
+    healthcheck:
+      test: ["CMD", "curl","http://localhost/api/health"]
+      interval: 5s
+      timeout: 1s
+      retries: 3
+      start_period: 1s
+    configs:
+      - source: chat-ai-chat-backend-confv10
+        target: /app/config.yaml
+  openai-api-proxy:
+    image: 192.168.175.130:5000/chat/openai-api-proxy:1.0.0
+    ports: 
+      - "8084"
+    deploy:
+      mode: replicated
+      replicas: 2
+      endpoint_mode: vip
+      update_config:
+        parallelism: 2
+        order: start-first
+      rollback_config:
+        parallelism: 2
+        order: start-first
+    entrypoint: ["./openai-api-proxy"]
+    command: ["--config=config.yaml"]
+    healthcheck:
+      test: ["CMD", "curl","http://127.0.0.1:8084/health"]
+      interval: 5s
+      timeout: 1s
+      retries: 3
+      start_period: 1s
+    configs:
+      - source: chat-ai-openai-api-proxy-conf
+        target: /app/config.yaml
+  kvstore-gateway:
+    image: 192.168.175.130:5000/chat/kvstore-gateway:1.0.0
+    command: ["--listen", "0.0.0.0:50051", "--host", "kvstore", "--port", "6379"]
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+  kvstore:
+    image: 192.168.175.130:5000/chat/kvstore:1.0.0
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.hostname == hjz
+      update_config:
+        parallelism: 1
+        order: stop-first
+      rollback_config:
+        parallelism: 1
+        order: stop-first
+    volumes:
+      - kvstore-data:/data
+    command: ["/app/config.ini"]
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; s=socket.create_connection(('127.0.0.1',6379),3); s.sendall(b'*2\\r\\n$$3\\r\\nGET\\r\\n$$10\\r\\n__health__\\r\\n'); assert s.recv(128).startswith(b'$$')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    configs:
+      - source: chat-ai-kvstore-confv3
+        target: /app/config.ini
+
+configs: 
+  chat-keywords-conf:
+    file: ./configs/prod/keywords.yaml
+  chat-sensitive-conf:
+    file: ./configs/prod/sensitive.yaml
+  chat-sensitive-dict:
+    file: ./configs/prod/sensitive-dict.txt
+  chat-ai-chat-service-confv13:
+    file: ./configs/prod/ai-chat-service.yaml
+  chat-ai-chat-backend-confv10:
+    file: ./configs/prod/ai-chat-backend.yaml
+  chat-ai-openai-api-proxy-conf:
+    file: ./configs/prod/openai-api-proxy.yaml
+  chat-ai-kvstore-confv3:
+    file: ./configs/prod/kvstore.ini
+volumes:
+  kvstore-data:
+  embedding-model-cache:
+    name: ai-chat-stack_vecdb-model-cache
