@@ -11,7 +11,6 @@ build-web:
 
   script:
     - npm install -g pnpm
-    - pnpm bootstrap
     - cd ai-chat-web
     - pnpm install --frozen-lockfile
     - pnpm run build-only
