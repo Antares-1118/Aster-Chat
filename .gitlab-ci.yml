@@ -21,8 +21,14 @@ build-services:
     DOCKER_CERT_PATH: "/certs/client"
     DOCKER_TLS_VERIFY: "1"
 
+  parallel:
+    matrix:
+      - SERVICE:
+          - keywords
+          - keywords-filter
+          - openai-api-proxy
 
   script:
-    - docker info
-    - docker build --pull -t "$IMAGE_NAME:$CI_COMMIT_SHA" ./keywords
+    - IMAGE_NAME="192.168.175.130:5000/chat/$SERVICE"
+    - docker build --pull -t "$IMAGE_NAME:$CI_COMMIT_SHA" "./$SERVICE"
     - docker push "$IMAGE_NAME:$CI_COMMIT_SHA"
