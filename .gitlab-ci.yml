@@ -1,8 +1,8 @@
 stages:
-  - check
+  - build
 
-docker-check:
-  stage: check
+build-keywords:
+  stage: build
   image: docker:27.5.1-cli
   tags:
     - ai-assistant-docker
@@ -10,6 +10,8 @@ docker-check:
   services:
     - name: docker:27.5.1-dind
       alias: docker
+      command:
+        - "--insecure-registry=192.168.175.130:5000"
       variables:
         HEALTHCHECK_TCP_PORT: "2376"
 
@@ -18,12 +20,9 @@ docker-check:
     DOCKER_TLS_CERTDIR: "/certs"
     DOCKER_CERT_PATH: "/certs/client"
     DOCKER_TLS_VERIFY: "1"
+    IMAGE_NAME: "192.168.175.130:5000/chat/keywords"
 
   script:
-    - docker version
     - docker info
-    - |
-      mkdir -p /tmp/ci-build-check
-      printf 'FROM scratch\nLABEL purpose="ci-build-check"\n' \
-        > /tmp/ci-build-check/Dockerfile
-      docker build -t ci-build-check:$CI_COMMIT_SHORT_SHA /tmp/ci-build-check
+    - docker build --pull -t "$IMAGE_NAME:$CI_COMMIT_SHA" ./keywords
+    - docker push "$IMAGE_NAME:$CI_COMMIT_SHA"
