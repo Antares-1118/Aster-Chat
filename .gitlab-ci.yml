@@ -1,0 +1,12 @@
+stages:
+  - check
+
+runner-check:
+  stage: check
+  image: quay.io/0voice/ubuntu:22.04
+  tags:
+    - ai-assistant-docker
+  script:
+    - echo "Runner is working"
+    - uname -a
+    - cat /etc/os-release
