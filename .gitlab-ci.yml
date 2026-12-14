@@ -1,12 +1,29 @@
 stages:
   - check
 
-runner-check:
+docker-check:
   stage: check
-  image: quay.io/0voice/ubuntu:22.04
+  image: docker:27.5.1-cli
   tags:
     - ai-assistant-docker
+
+  services:
+    - name: docker:27.5.1-dind
+      alias: docker
+      variables:
+        HEALTHCHECK_TCP_PORT: "2376"
+
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_CERT_PATH: "/certs/client"
+    DOCKER_TLS_VERIFY: "1"
+
   script:
-    - echo "Runner is working"
-    - uname -a
-    - cat /etc/os-release
+    - docker version
+    - docker info
+    - |
+      mkdir -p /tmp/ci-build-check
+      printf 'FROM scratch\nLABEL purpose="ci-build-check"\n' \
+        > /tmp/ci-build-check/Dockerfile
+      docker build -t ci-build-check:$CI_COMMIT_SHORT_SHA /tmp/ci-build-check
