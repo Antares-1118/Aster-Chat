@@ -1,7 +1,7 @@
 stages:
   - prepare
   - build
-  
+
 build-web:
   stage: prepare
   image: node:22-bookworm-slim
@@ -10,7 +10,8 @@ build-web:
   services: []
 
   script:
-    - npm install --global pnpm@9.15.9
+    - npm install -g pnpm
+    - pnpm bootstrap
     - cd ai-chat-web
     - pnpm install --frozen-lockfile
     - pnpm run build-only
