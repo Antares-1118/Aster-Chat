@@ -1,7 +1,7 @@
 stages:
   - build
 
-build-keywords:
+build-services:
   stage: build
   image: docker:27.5.1-cli
   tags:
@@ -20,7 +20,7 @@ build-keywords:
     DOCKER_TLS_CERTDIR: "/certs"
     DOCKER_CERT_PATH: "/certs/client"
     DOCKER_TLS_VERIFY: "1"
-    IMAGE_NAME: "192.168.175.130:5000/chat/keywords"
+
 
   script:
     - docker info
