@@ -9,16 +9,27 @@ build-web:
     - ai-assistant-docker
   services: []
 
+  cache:
+    key:
+      files:
+        - ai-chat-web/pnpm-lock.yaml
+      prefix: pnpm-12
+    paths:
+      - .pnpm-store/
+
   script:
-    - npm install -g pnpm
+    - npm install --global pnpm@12.26.0
     - cd ai-chat-web
-    - pnpm install --frozen-lockfile
+    - pnpm config set store-dir "$CI_PROJECT_DIR/.pnpm-store"
+    - pnpm install --frozen-lockfile --prefer-offline
     - pnpm run build-only
 
   artifacts:
     paths:
       - ai-chat-web/dist/
     expire_in: 1 day
+
+
 
 build-services:
   stage: build
@@ -55,5 +66,14 @@ build-services:
   script:
     - if [ "$SERVICE" = "ai-chat-backend" ]; then cp -r ai-chat-web/dist ./ai-chat-backend/www; fi
     - IMAGE_NAME="192.168.175.130:5000/chat/$SERVICE"
-    - docker build --pull -t "$IMAGE_NAME:$CI_COMMIT_SHA" "./$SERVICE"
+    - |
+      if [ "$SERVICE" = "embedding" ]; then
+        docker build --pull \
+          --build-arg HTTP_PROXY=http://192.168.175.1:10809 \
+          --build-arg HTTPS_PROXY=http://192.168.175.1:10809 \
+          -t "$IMAGE_NAME:$CI_COMMIT_SHA" "./$SERVICE"
+      else
+        docker build --pull \
+          -t "$IMAGE_NAME:$CI_COMMIT_SHA" "./$SERVICE"
+      fi
     - docker push "$IMAGE_NAME:$CI_COMMIT_SHA"

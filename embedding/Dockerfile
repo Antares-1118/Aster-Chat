@@ -19,8 +19,8 @@ ENV PYTHONUNBUFFERED=1 HF_HOME=/app/model_cache \
 # 普通依赖和构建依赖从 PyPI 获取，CPU 版安装包从附加的 PyTorch 源获取。
 # 显式指定 +cpu，避免 pip 选中 PyPI 上包含 CUDA 依赖的版本。
 RUN python3 -m pip install --no-cache-dir 'torch==2.5.1+cpu' \
-    --index-url https://pypi.org/simple \
-    --extra-index-url https://download.pytorch.org/whl/cpu
+    --index-url https://mirrors.aliyun.com/pypi/simple/ \
+    --find-links https://mirrors.aliyun.com/pytorch-wheels/cpu/
 COPY requirements.txt ./
 RUN python3 -m pip install --no-cache-dir -r requirements.txt \
     --index-url https://pypi.org/simple \
