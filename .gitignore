@@ -1,6 +1,6 @@
 /11.4-ai-chat
 embedding/__pycache__/
-embedding/models/bge-small-zh-v1.5
 embedding/chroma_db/*
 !embedding/chroma_db/.gitkeep
 ai-assistant/keywords/__pycache__
+kvstore/test/test_result
