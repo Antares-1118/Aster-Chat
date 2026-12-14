@@ -12,6 +12,7 @@
 #include "replication/fullsync.h"
 #include "replication/incremental.h"
 #include <signal.h>
+#include "kvengine/kvs_hnsw.h"
 
 extern int config_load(const char *filename, AppConfig *config);
 extern void config_init(AppConfig *config);
@@ -157,6 +158,16 @@ static const kvs_engine_t engines[] = {
 
 static kvs_engine_t active_engine;
 
+/* 两种引擎在同一次 fork 的内存视图中保存，全部成功才报告完成。 */
+static int save_all_engines(void *instance, const char *path)
+{
+    char vector_path[sizeof(g_config.file_path) + 16];
+    int n = snprintf(vector_path, sizeof(vector_path), "%s.vector", path);
+    if (n < 0 || (size_t)n >= sizeof(vector_path)) return -1;
+    if (active_engine.ops->save(instance, path) != 0) return -1;
+    return kvs_vector_save(vector_path);
+}
+
 pid_t kvs_sync_snapshot(const char *path)
 {
     pid_t child = fork();
@@ -203,12 +214,27 @@ int init_kvengine(void){
 	}
 
     memset(active_engine.instance, 0, active_engine.instance_size);
-    return kvs_persist_init(g_config.file_path, active_engine.instance,
-                            active_engine.ops->create);
+    if (kvs_persist_init(g_config.file_path, active_engine.instance,
+                         active_engine.ops->create) != 0) return -1;
+    if (g_config.vector_enabled &&
+        kvs_vector_init(g_config.vector_metric, g_config.vector_dim,
+                        g_config.vector_capacity, g_config.vector_m,
+                        g_config.vector_ef_construction, g_config.vector_ef_search) != 0) {
+        fprintf(stderr, "vector initialization failed: %s\n", kvs_hnsw_error());
+        return -1;
+    }
+    if (kvs_vector_persist_init(g_config.file_path) != 0) {
+        fprintf(stderr, "vector AOF restore/init failed\n");
+        kvs_persist_close();
+        kvs_vector_shutdown();
+        return -1;
+    }
+    return 0;
 }
 
 void dest_kvengine(void){
 
+    kvs_vector_shutdown();
     kvs_persist_close();
     if (active_engine.ops != NULL)
         active_engine.ops->destroy(active_engine.instance);
@@ -302,6 +328,29 @@ int kvs_filter_protocol(char **tokens, int count, response_buffer_t *response, r
         request->command_id = cmd;
     }
 
+    char vector_path[sizeof(g_config.file_path) + 16];
+    snprintf(vector_path, sizeof(vector_path), "%s.vector", g_config.file_path);
+    char *vector_reply = NULL;
+    size_t vector_len = 0;
+    if (!strcmp(g_config.PERSISTENCE_MODE, "AOF") &&
+        !strcasecmp(request->argv[0], "VLOAD"))
+        return SET_LITERAL_RESPONSE(response, "-ERR VLOAD unavailable in AOF mode\r\n");
+    int handled = kvs_vector_command(request->argc, request->argv,
+        request->argv_len, !strcmp(g_config.role, "slave"), vector_path,
+        &vector_reply, &vector_len);
+    if (handled < 0) return -1;
+    if (handled) {
+        if (vector_len == 5 && !memcmp(vector_reply, "+OK\r\n", 5) &&
+            kvs_vector_persist_command(request->argv[0]) &&
+            kvs_vector_persist_record(request) != 0) {
+            kvs_hnsw_free(vector_reply);
+            return SET_LITERAL_RESPONSE(response, "-ERR vector WAL write failed\r\n");
+        }
+        int result = set_response_literal(response, vector_reply, vector_len);
+        kvs_hnsw_free(vector_reply);
+        return result;
+    }
+
     key = request->argc > 1 ? request->argv[1] : NULL;
     value = request->argc > 2 ? request->argv[2] : NULL;
 
@@ -385,7 +434,7 @@ int kvs_filter_protocol(char **tokens, int count, response_buffer_t *response, r
         if (request->argc != 1)
             return SET_LITERAL_RESPONSE(response, "-ERR Wrong CMD!\r\n");
         ret = kvs_bgsave_start(active_engine.instance,
-                               active_engine.ops->save, file_path);
+                               save_all_engines, file_path);
         if (ret == 0)
             return SET_LITERAL_RESPONSE(response, "+Background saving started\r\n");
         if (ret == 1)

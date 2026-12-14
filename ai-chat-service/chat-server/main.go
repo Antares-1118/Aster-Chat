@@ -6,14 +6,13 @@ import (
 	vector_data "ai-chat-service/chat-server/vector-data"
 	"ai-chat-service/interceptor"
 	"ai-chat-service/pkg/config"
-	"ai-chat-service/pkg/db/mysql"
-	"ai-chat-service/pkg/db/redis"
 	"ai-chat-service/pkg/log"
 	"ai-chat-service/proto"
+	"ai-chat-service/services/db"
 	"flag"
 	"fmt"
 	"net"
-	_ "time/tzdata" // Embed timezone data for minimal runtime images.
+	_ "time/tzdata" // 内嵌时区数据，供精简运行镜像使用。
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"
@@ -40,12 +39,13 @@ func main() {
 	logger.SetLevel(cnf.Log.Level)
 	log.SetOutput(log.GetRotateWriter(cnf.Log.LogPath))
 	log.SetPrintCaller(true)
-	//初始化Mysql
-	mysql.InitMysql(cnf)
-	//初始化Redis
-	redis.InitRedisPool(cnf)
-
-	recordsData := data.NewChatRecordsData(mysql.GetDB())
+	// 普通 KV、会话上下文和向量共用 kvstore 网关。
+	conn, err := db.Init(cnf.DependOn.Db.Address)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer conn.Close()
+	recordsData := data.NewChatRecordsData(db.Client())
 
 	lis, err := net.Listen("tcp", fmt.Sprintf("%s:%d", cnf.Server.IP, cnf.Server.Port))
 	//创建一个监听器, 监听客户端tcp链接, 监听tcp地址cnf.Server.IP:cnf.Server.Port
@@ -55,7 +55,7 @@ func main() {
 	}
 
 	s := grpc.NewServer(grpc.UnaryInterceptor(interceptor.UnaryAuthInterceptor)) //创建 gRPC 服务实例, 用于为HTTP2的DATA建立消息边界, 划分出gRPC消息, 选项是grpc.UnaryInterceptor(一元拦截器,需要开发者定义拦截规则)
-	service := server.NewChatService(recordsData, vector_data.NewChatRecordsData(cnf), cnf, logger)
+	service := server.NewChatService(recordsData, vector_data.NewChatRecordsData(cnf, db.Client()), cnf, logger)
 	proto.RegisterChatServer(s, service)
 
 	healthCheckSry := health.NewServer() //gRPC 官方健康检查服务实例，用于上报服务健康状态

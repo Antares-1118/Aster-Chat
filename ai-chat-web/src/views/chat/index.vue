@@ -41,13 +41,12 @@ const dataSources = computed(() => chatStore.getChatByUuid(+uuid))
 const tokenTotals = computed(() => dataSources.value.reduce((totals, item) => {
   if (!item.inversion && item.source !== 'filter') {
     totals.consumed += item.consumedTokens ?? 0
-    if (item.consumedTokens === undefined && item.source !== 'cache')
-      totals.missing += 1
+    totals.saved += item.savedTokens ?? 0
   }
   return totals
-}, { consumed: 0, missing: 0 }))
+}, { consumed: 0, saved: 0 }))
 
-// A network chunk can end halfway through a JSON record.
+// 网络数据块可能在一条 JSON 记录中间结束。
 function lastCompleteChatRecord(text: string) {
   const lines = text.trim().split('\n')
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -56,7 +55,7 @@ function lastCompleteChatRecord(text: string) {
       if (typeof data.text === 'string')
         return data
     }
-    catch { /* Wait for the rest of this record. */ }
+    catch { /* 等待该记录的剩余数据。 */ }
   }
   return undefined
 }
@@ -68,9 +67,12 @@ function applyFinalTokenStats(response: unknown, index: number) {
   for (let i = lines.length - 1; i >= 0; i--) {
     try {
       const data = JSON.parse(lines[i])
-      if (typeof data.consumedTokens !== 'number' && typeof data.savedTokens !== 'number')
+      if (typeof data.consumedTokens !== 'number' && typeof data.savedTokens !== 'number'
+        && !['cache', 'model', 'filter'].includes(data.source))
         continue
       const patch: Partial<Chat.Chat> = {}
+      if (['cache', 'model', 'filter'].includes(data.source))
+        patch.source = data.source
       if (typeof data.consumedTokens === 'number')
         patch.consumedTokens = data.consumedTokens
       if (typeof data.savedTokens === 'number')
@@ -78,7 +80,7 @@ function applyFinalTokenStats(response: unknown, index: number) {
       updateChatSome(+uuid, index, patch)
       return
     }
-    catch { /* Ignore incomplete JSON lines. */ }
+    catch { /* 忽略尚未接收完整的 JSON 行。 */ }
   }
 }
 
@@ -172,7 +174,7 @@ async function onConversation() {
               {
                 dateTime: new Date().toLocaleString(),
                 text: lastText + (data.text ?? ''),
-                source: data.source,
+                source: data.source ?? previous?.source,
                 consumedTokens: data.consumedTokens ?? previous?.consumedTokens,
                 savedTokens: data.savedTokens ?? previous?.savedTokens,
                 model: data.detail?.model,
@@ -305,7 +307,7 @@ async function onRegenerate(index: number) {
               {
                 dateTime: new Date().toLocaleString(),
                 text: lastText + (data.text ?? ''),
-                source: data.source,
+                source: data.source ?? previous?.source,
                 consumedTokens: data.consumedTokens ?? previous?.consumedTokens,
                 savedTokens: data.savedTokens ?? previous?.savedTokens,
                 model: data.detail?.model,
@@ -548,12 +550,6 @@ onUnmounted(() => {
                 :date-time="item.dateTime"
                 :text="item.text"
                 :source="item.source"
-                :consumed-tokens="item.consumedTokens"
-                :saved-tokens="item.savedTokens"
-                :model="item.model"
-                :stats-pending="loading"
-                :total-consumed-tokens="tokenTotals.consumed"
-                :missing-token-count="tokenTotals.missing"
                 :inversion="item.inversion"
                 :error="item.error"
                 :loading="item.loading"
@@ -575,6 +571,10 @@ onUnmounted(() => {
     </main>
     <footer :class="footerClass">
       <div class="w-full max-w-screen-xl m-auto">
+        <div class="flex flex-wrap justify-end gap-x-4 gap-y-1 mb-2 text-xs text-neutral-500 dark:text-neutral-400" title="统计当前会话保留的回复">
+          <span>累计节省 ≈{{ tokenTotals.saved }} tokens</span>
+          <span>累计消耗 ≈{{ tokenTotals.consumed }} tokens</span>
+        </div>
         <div class="flex items-center justify-between space-x-2">
           <HoverButton @click="handleClear">
             <span class="text-xl text-[#4f555e] dark:text-white">

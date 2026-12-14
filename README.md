@@ -7,7 +7,7 @@
 | `ai-chat-web` | 聊天前端，提供会话管理、流式回答、Markdown / 代码渲染和聊天参数设置；展示回答来源、单次 Token 消耗、缓存节省量及当前会话累计消耗。 |
 | `ai-chat-backend` | 面向浏览器的 HTTP 后端，通过 gRPC 调用聊天服务，将流式回答、回答来源和 Token 统计传给前端，并提供配置和健康检查等接口。 |
 | `ai-chat-service` | 核心 gRPC 聊天服务，支持普通及流式回答；执行敏感词检查、组织上下文、控制 Token 预算，先检索历史问答缓存，未命中时调用模型，并保存上下文、问答及问题向量。 |
-| `ai-chat-vecdb` | 基于 FastAPI、ChromaDB 和 BGE 中文嵌入模型的语义检索服务；通过 `/embed` 保存问题，通过 `/search` 返回最相近的问题及余弦相似度，向量数据保存在 `chroma_db/`。 |
+| `embedding` | 基于 FastAPI 和 BGE 模型的独立向量生成服务；`POST /embed` 接收文本并返回向量，存储和检索由 kvstore 负责。 |
 | `kvstore` | 提供兼容 Redis 协议的 KV 存储，供聊天服务保存会话上下文及“问题原文 → 回答”缓存；与向量检索配合复用历史答案。 |
 | `keywords-filter` | 基于词典提供 gRPC 文本校验和关键词查找；当前 Stack 部署为 `sensitive`，用于聊天前的敏感词检查，未单独部署 `keywords` 服务。 |
 | `tokenizer` | 基于 Python 和 tiktoken 提供 HTTP Token 估算接口，用于上下文预算、回答消耗和缓存节省量统计；支持当前配置的 `deepseek-flash`，统计为本地估算值。 |
@@ -15,9 +15,9 @@
 | `mock-openai-api` | 模拟 OpenAI 聊天接口，从预设文本中随机返回普通或流式响应，用于本地联调，无需调用真实模型。 |
 | `ai-chat-stack` | Docker Swarm 统一部署目录，包含服务配置、副本数、健康检查、滚动更新和向量数据挂载；当前各服务的重启策略为 `condition: none`。 |
 
-主要调用链：`ai-chat-web → ai-chat-backend → ai-chat-service`。聊天服务先调用 `sensitive` 检查输入，再通过 `ai-chat-vecdb` 检索历史问题；余弦相似度 **大于 0.99** 且从 `kvstore` 成功读到对应答案时直接返回缓存，否则经 `openai-api-proxy` 调用模型。`tokenizer` 提供 Token 估算，`mock-openai-api` 可用于替代真实模型接口。
+主要调用链：`ai-chat-web → ai-chat-backend → ai-chat-service`。聊天服务通过 `sensitive` 检查输入、`keywords` 提取关键词，再调用 `embedding` 生成向量，通过 gRPC 网关查询 kvstore；相似度大于 0.99 且问答记录存在时复用历史回答，否则调用大模型。
 
-缓存分工：`ai-chat-vecdb` 保存问题向量，`kvstore` 保存答案及会话上下文。当前问答缓存必须先通过向量检索，向量服务不可用或索引为空时，即使 KV 中仍有答案也不能命中。恢复旧缓存需要保留或恢复实际向量数据及 KV 数据。
+存储分工：`embedding` 只生成向量；问答 JSON、会话上下文和向量索引均保存在 kvstore。模型文件随 embedding 镜像部署。
 
 Token 统计：流式回答返回本次消耗和缓存节省量；缓存命中时模型消耗为 0。前端按路由中的会话 `uuid` 汇总该会话当前保留的 AI 回复，删除、清空或重新生成回复会改变累计值；该统计不是模型供应商的实际账单。
 
@@ -76,19 +76,30 @@ cd kvstore
 docker build -t 192.168.175.130:5000/chat/kvstore:1.0.0 .
 docker push 192.168.175.130:5000/chat/kvstore:1.0.0
 
-cd ai-cht-vecdb
-docker build --network=host \
-    --build-arg HTTP_PROXY=http://192.168.175.1:7897 \
-    --build-arg HTTPS_PROXY=http://192.168.175.1:7897 \
-    -t 192.168.175.130:5000/chat/ai-chat-vecdb:1.0.0 .
-docker push 192.168.175.130:5000/chat/ai-chat-vecdb:1.0.0
+cd kvstore/gateway
+docker build -t 192.168.175.130:5000/chat/kvstore-gateway:1.0.0 .
+docker push 192.168.175.130:5000/chat/kvstore-gateway:1.0.0
 
+cd embedding
+docker build --network=host \
+    --build-arg HTTP_PROXY=http://192.168.175.1:10809 \
+    --build-arg HTTPS_PROXY=http://192.168.175.1:10809 \
+    -t 192.168.175.130:5000/chat/embedding:1.0.0 .
+docker push 192.168.175.130:5000/chat/embedding:1.0.0
+
+cd keywords
+docker build  --network=host \
+    --build-arg HTTP_PROXY=http://192.168.175.1:10809 \
+    --build-arg HTTPS_PROXY=http://192.168.175.1:10809 \
+    -t 192.168.175.130:5000/chat/keywords:1.0.0 .
+docker push 192.168.175.130:5000/chat/keywords:1.0.0
 ```
 ## 使用compose.yaml一次性部署服务
 ```
 cd ai-chat-stack
-docker stack deploy -c  compose.yaml ai-chat-stack  #部署服务
-docker stack rm ai-chat-stack                       #移除服务
+docker stack deploy -c  compose.yaml ai-chat-stack                                              #部署服务
+docker stack rm ai-chat-stack                                                                   #移除服务
+docker service update --image 192.168.175.130:5000/chat/service --force ai-chat-stack_service   #更新服务
 ```
 
 

@@ -185,7 +185,7 @@ services:
       retries: 3
       start_period: 30s
     configs:
-      - source: chat-ai-kvstore-confv2
+      - source: chat-ai-kvstore-confv3
         target: /app/config.ini
 
 configs: 
@@ -201,7 +201,7 @@ configs:
     file: ./configs/ai-chat-backend.yaml
   chat-ai-openai-api-proxy-conf:
     file: ./configs/openai-api-proxy.yaml
-  chat-ai-kvstore-confv2:
+  chat-ai-kvstore-confv3:
     file: ./configs/kvstore.ini
 volumes:
   kvstore-data:

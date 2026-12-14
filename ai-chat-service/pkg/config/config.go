@@ -42,6 +42,7 @@ type Config struct {
 		Pwd  string `mapstructure:"pwd"`
 	}
 	DependOn struct {
+		Db        struct{ Address string }
 		Sensitive struct {
 			Address     string
 			AccessToken string
@@ -55,6 +56,8 @@ type Config struct {
 		}
 	}
 	VectorDB struct {
+		Dimension          int
+		Model              string
 		Url                string
 		Username           string
 		Pwd                string

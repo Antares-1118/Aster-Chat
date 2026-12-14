@@ -1,21 +1,17 @@
 package chat_context
 
 import (
-	predis "ai-chat-service/pkg/db/redis"
+	"ai-chat-service/services/db"
+	pb "ai-chat-service/services/db/proto"
 	"context"
 	"encoding/json"
 	"fmt"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"time"
-
-	"github.com/redis/go-redis/v9"
 )
 
-type redisCache struct {
-	redisClient *redis.Client
-}
-
-// 将绝对过期时间保存在值中，兼容仅支持 SET key value 的 KV 服务。
-// 嵌入消息结构，保持与已有聊天消息 JSON 的字段布局兼容。
+type kvCache struct{ client pb.KVStoreClient }
 type cachedMessage struct {
 	ChatMessage
 	ExpiresAt int64 `json:"cache_expires_at,omitempty"`
@@ -27,63 +23,53 @@ func decodeCachedMessage(str string, now time.Time) (*ChatMessage, error) {
 		return nil, err
 	}
 	if value.ExpiresAt > 0 && now.Unix() >= value.ExpiresAt {
-		// 过期记录不再用于上下文；底层 KV 中的记录仍然保留。
 		return nil, nil
 	}
 	return &value.ChatMessage, nil
 }
-
-func NewRedisCache() ContextCache {
-	pool := predis.GetPool()
-	return &redisCache{
-		redisClient: pool.Get(),
-	}
-}
-
-func getRedisKey(key string) string {
-	return predis.GetKey(key)
-}
-
-func (c *redisCache) Get(key string) (*ChatMessage, error) {
-	key = getRedisKey(key)
-	str, err := c.redisClient.Get(context.Background(), key).Result()
-	if err == redis.Nil {
-		return nil, nil
-	}
+func NewKVCache() ContextCache { return &kvCache{db.Client()} }
+func (c *kvCache) Get(key string) (*ChatMessage, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	reply, err := c.client.Get(ctx, &pb.KeyRequest{Key: []byte("ai_chat_service_" + key)})
 	if err != nil {
 		return nil, err
 	}
-	return decodeCachedMessage(str, time.Now())
-}
-
-func (c *redisCache) Set(key string, value *ChatMessage, ttl int) error {
-	key = getRedisKey(key)
-	cached := cachedMessage{ChatMessage: *value}
-	if ttl > 0 {
-		cached.ExpiresAt = time.Now().Unix() + int64(ttl)
+	if !reply.Found {
+		return nil, nil
 	}
-	bytes, err := json.Marshal(cached)
+	return decodeCachedMessage(string(reply.Value), time.Now())
+}
+func (c *kvCache) Set(key string, value *ChatMessage, ttl int) error {
+	stored := cachedMessage{ChatMessage: *value}
+	if ttl > 0 {
+		stored.ExpiresAt = time.Now().Unix() + int64(ttl)
+	}
+	payload, err := json.Marshal(stored)
 	if err != nil {
 		return err
 	}
-	str := string(bytes)
-	// 不发送 EX/PX 参数，由读取逻辑检查值中的过期时间。
-	return c.redisClient.Set(context.Background(), key, str, 0).Err()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req := &pb.SetRequest{Key: []byte("ai_chat_service_" + key), Value: payload}
+	_, err = c.client.Set(ctx, req)
+	if status.Code(err) != codes.AlreadyExists {
+		return err
+	}
+	// 消息 ID 对应的内容不可变；允许重复写入相同消息，但不重置过期时间。
+	existing, readErr := c.client.Get(ctx, &pb.KeyRequest{Key: req.Key})
+	if readErr != nil {
+		return readErr
+	}
+	var previous cachedMessage
+	if !existing.Found || json.Unmarshal(existing.Value, &previous) != nil {
+		return fmt.Errorf("invalid existing context %q", key)
+	}
+	a, _ := json.Marshal(previous.ChatMessage)
+	b, _ := json.Marshal(value)
+	if string(a) != string(b) {
+		return fmt.Errorf("context ID %q already has different content", key)
+	}
+	return nil
 }
-
-func (c *redisCache) Set_QA(key *ChatMessage, value *ChatMessage) error {
-	str_key := key.Message.Content
-	str_value := value.Message.Content
-	fmt.Printf("key=%s, value=%s\n", str_key, str_value)
-	// 不发送 EX/PX 参数，由读取逻辑检查值中的过期时间。
-	return c.redisClient.Set(context.Background(), str_key, str_value, 0).Err()
-}
-
-func (c *redisCache) Close() {
-	pool := predis.GetPool()
-	pool.Put(c.redisClient)
-}
-
-func (c *redisCache) Get_QA(question string) (string, error) {
-	return c.redisClient.Get(context.Background(), question).Result()
-}
+func (c *kvCache) Close() {} // 共享的 gRPC 连接在进程退出时统一关闭。

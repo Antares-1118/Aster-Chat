@@ -18,7 +18,5 @@ type ChatMessage struct {
 type ContextCache interface {
 	Get(key string) (*ChatMessage, error)
 	Set(key string, value *ChatMessage, ttl int) error
-	Set_QA(key *ChatMessage, value *ChatMessage) error
-	Get_QA(question string) (string, error)
 	Close()
 }

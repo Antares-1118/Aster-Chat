@@ -29,6 +29,7 @@ func (f *filter) Validate(text string) (bool, string) { //验证内容是否ok, 
 }
 
 func (f *filter) FindAll(text string) []string { //查找内容中的全部敏感词, 以数组返回
+	text = normalizeKeywordAliases(text)
 	//将接收者f绑定到filter结构体, f是指向实例的指针, 通过 f 访问结构体内部字段 f.filter,调用底层敏感库方法
 	text = " " + strings.Trim(text, " ") + " "
 	list := f.filter.FindAll(text)
@@ -57,7 +58,7 @@ func InitFilter(dictFilePath string) {
 
 	f := sensitive.New()
 	f.UpdateNoisePattern("") //过滤噪音字符,此处为无噪音字符
-	f.LoadNetWordDict(dictFilePath)
+	f.LoadWordDict(dictFilePath)
 	_filter = &filter{
 		filter: f,
 	}

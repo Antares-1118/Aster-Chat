@@ -10,3 +10,9 @@ test/mem_test
 test/rdma_bench
 test/save_qps
 test/sendfile_bench
+*.o
+*.d
+test/__pycache__
+test/hnsw_test
+chroma_data/
+kvs_file.vector

@@ -1,28 +1,19 @@
-# 编译阶段
-FROM quay.io/0voice/ubuntu:22.04 AS stage0
-RUN sed -i 's/archive.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list && \
-    apt-get update && apt-get install -y --no-install-recommends \
-    build-essential liburing-dev libibverbs-dev zlib1g-dev \
-    && rm -rf /var/lib/apt/lists/*
-
+# 构建上下文为 kvstore 源码目录，需要先初始化子模块。
+FROM quay.io/0voice/ubuntu:22.04 AS build
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential liburing-dev libibverbs-dev zlib1g-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
-# 静态编译
-RUN make kvstore CFLAGS="-O2 -DNDEBUG -DMEM_BACKEND=MEM_BACKEND_CUSTOM"
-
-# 运行阶段
-FROM quay.io/0voice/ubuntu:22.04 AS stage1
-WORKDIR /app/
-# 配置、资源文件
-RUN sed -i 's/archive.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list && \
-    apt-get update && apt-get install -y --no-install-recommends \
-    build-essential liburing-dev libibverbs-dev zlib1g-dev \
-    && rm -rf /var/lib/apt/lists/*
-
-
-COPY ./config/config.ini /app/config.ini
-COPY --from=stage0 /src/kvstore /app/kvstore
-
-ENTRYPOINT ["./kvstore"]
+# 不使用 -march=native，确保镜像可在相同架构的其他节点运行。
+RUN test -f NtyCo/Makefile && test -f src/kvengine/hnswlib/hnswlib/hnswlib.h \
+    && make kvstore CFLAGS='-DMEM_BACKEND=MEM_BACKEND_CUSTOM -O3 -DNDEBUG' \
+    && strip kvstore
+FROM quay.io/0voice/ubuntu:22.04
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    liburing2 libibverbs1 zlib1g libstdc++6 python3 && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=build /src/kvstore /app/kvstore
+RUN mkdir /data
+EXPOSE 6379
+ENTRYPOINT ["/app/kvstore"]
 CMD ["/app/config.ini"]
-

@@ -11,9 +11,9 @@ import (
 	keywords_proto "ai-chat-service/services/keywords-filter/proto"
 	"ai-chat-service/services/tokenizer"
 	"context"
-	"time"
-
+	"fmt"
 	"github.com/google/uuid"
+	"time"
 
 	"github.com/sashabaranov/go-openai"
 )
@@ -96,30 +96,24 @@ func (s *chatService) newApp(in *proto.ChatCompletionRequest, contextCache chat_
 
 }
 
-/*func (a *app) keywords(in *proto.ChatCompletionRequest) []string {
-	//初始化keywordsClient连接池
+func (a *app) keywords(in *proto.ChatCompletionRequest) []string { //
 	pool := keywords_filter.GetKeywordsClientPool()
-	//获取一个链接
 	conn := pool.Get()
 	defer pool.Put(conn)
 	accessToken := config.GetConfig().DependOn.Keywords.AccessToken
-	//创建FilterClient
 	client := keywords_proto.NewFilterClient(conn)
-	//创建一个附带鉴权metadata的上下文
 	ctx := services.AppendBearerTokenToContext(context.Background(), accessToken)
-	//用聊天请求填充过滤请求
 	req := &keywords_proto.FilterReq{
 		Text: in.Message,
 	}
-	//调用FindAll方法
 	res, err := client.FindAll(ctx, req)
 	if err != nil {
 		a.log.Error(err)
 		return []string{}
 	}
-	//返回关键词
+	fmt.Println(res.Keywords)
 	return res.Keywords
-}*/
+}
 
 func (a *app) sensitive(in *proto.ChatCompletionRequest) (ok bool, msg string, err error) {
 	pool := keywords_filter.GetSenstiveClientPool()
@@ -227,6 +221,31 @@ func (a *app) getContext(id string) []*chat_context.ChatMessage {
 	return list
 }
 
+// 缓存命中后按本轮消息 ID 保存上下文，先写问题，再写答案。
+func (a *app) saveCachedContext(requestID, parentID, question, responseID, answer string) {
+	questionMessage := openai.ChatCompletionMessage{Role: openai.ChatMessageRoleUser, Content: question}
+	answerMessage := openai.ChatCompletionMessage{Role: openai.ChatMessageRoleAssistant, Content: answer}
+	questionTokens, err := tokenizer.GetTokens(&questionMessage, a.openaiConf.Model)
+	if err != nil {
+		a.log.Error(err)
+		return
+	}
+	answerTokens, err := tokenizer.GetTokens(&answerMessage, a.openaiConf.Model)
+	if err != nil {
+		a.log.Error(err)
+		return
+	}
+	if err := a.saveContext(&chat_context.ChatMessage{
+		ID: requestID, PID: parentID, Message: questionMessage, Tokens: questionTokens,
+	}); err != nil {
+		return
+	}
+	// 保存失败由 saveContext 记录日志。
+	a.saveContext(&chat_context.ChatMessage{
+		ID: responseID, PID: requestID, Message: answerMessage, Tokens: answerTokens,
+	})
+}
+
 func (a *app) saveContext(value *chat_context.ChatMessage) error {
 	err := a.contextCache.Set(value.ID, value, a.openaiConf.ContextTTL)
 	if err != nil {
@@ -236,14 +255,6 @@ func (a *app) saveContext(value *chat_context.ChatMessage) error {
 	return nil
 }
 
-func (a *app) saveContext_QA(key *chat_context.ChatMessage, value *chat_context.ChatMessage) error {
-	err := a.contextCache.Set_QA(key, value)
-	if err != nil {
-		a.log.Error(err)
-		return err
-	}
-	return nil
-}
 func (a *app) rebuildMessages(contextList []*chat_context.ChatMessage, currMessage openai.ChatCompletionMessage) (tokens, currTokens int, messages []openai.ChatCompletionMessage, err error) {
 	var sysMessages openai.ChatCompletionMessage
 	botTokens := 0

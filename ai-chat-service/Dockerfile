@@ -1,5 +1,5 @@
 # 编译阶段
-FROM quay.io/0voice/golang:1.20 as stage0
+FROM quay.io/0voice/golang:1.20 AS stage0
 WORKDIR /src/ai-chat-service
 RUN go env -w GOPROXY=https://goproxy.cn,https://proxy.golang.com.cn
 COPY go.mod go.sum ./

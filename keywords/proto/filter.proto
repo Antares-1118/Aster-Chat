@@ -1,0 +1,8 @@
+syntax = "proto3";
+// 保留现有关键词客户端的协议，避免改动聊天服务调用链。
+package keywords_filter.zvoice.com;
+message FilterReq { string text = 1; }
+message FindAllRes { repeated string keywords = 1; }
+service Filter {
+  rpc FindAll(FilterReq) returns (FindAllRes);
+}

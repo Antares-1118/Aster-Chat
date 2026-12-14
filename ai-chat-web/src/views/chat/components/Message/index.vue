@@ -16,12 +16,6 @@ interface Props {
   error?: boolean
   loading?: boolean
   source?: Chat.AnswerSource
-  model?: string
-  consumedTokens?: number
-  savedTokens?: number
-  statsPending?: boolean
-  totalConsumedTokens?: number
-  missingTokenCount?: number
 }
 
 interface Emit {
@@ -46,13 +40,11 @@ const messageRef = ref<HTMLElement>()
 const sourceLabel = computed(() => {
   switch (props.source) {
     case 'model':
-      return props.model || 'model'
+      return '公有大模型'
     case 'cache':
-      return 'cache'
-    case 'filter':
-      return 'system'
+      return '缓存命中'
     default:
-      return ''
+      return '系统消息'
   }
 })
 
@@ -115,28 +107,8 @@ function handleRegenerate() {
     <div class="overflow-hidden text-sm " :class="[inversion ? 'items-end' : 'items-start']">
       <p class="text-xs text-[#b4bbc4]" :class="[inversion ? 'text-right' : 'text-left']">
         {{ dateTime }}
-      <span
-        v-if="!inversion && sourceLabel"
-        class="ml-2"
-      >
-        {{ sourceLabel }}
-      </span>
-        <span v-if="!inversion && source !== 'filter'" class="ml-2">
-          <template v-if="consumedTokens !== undefined">
-            本次消耗{{ source === 'cache' ? '' : '≈' }}{{ consumedTokens }} tokens
-          </template>
-          <template v-else-if="source === 'cache'">本次消耗0 tokens</template>
-          <template v-else>{{ statsPending ? 'token统计中…' : 'token统计未返回' }}</template>
-        </span>
-        <span v-if="!inversion && source === 'cache' && savedTokens !== undefined" class="ml-2">
-          · 预计节省≈{{ savedTokens }} tokens
-        </span>
-        <span v-if="!inversion && source === 'cache' && savedTokens === undefined" class="ml-2">
-          · {{ statsPending ? '节省量统计中…' : '节省量未返回' }}
-        </span>
-        <span v-if="!inversion && totalConsumedTokens !== undefined" class="ml-2">
-          · 本会话累计消耗≈{{ totalConsumedTokens }} tokens
-          <template v-if="missingTokenCount">（{{ missingTokenCount }}条统计不完整）</template>
+        <span v-if="!inversion" class="ml-2">
+          {{ sourceLabel }}
         </span>
       </p>
       <div
