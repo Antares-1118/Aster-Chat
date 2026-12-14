@@ -106,13 +106,6 @@ docker service update --image 192.168.175.130:5000/chat/service --force ai-chat-
 
 
 
-
-
-
-
-
-
-
 <details>
 <summary>开发时环境搭建</summary>
 # keywords-filter环境搭建
@@ -195,5 +188,25 @@ docker service create --name 2404-tokenizer \
 -p 3002:3002 --replicas 2 \
 --with-registry-auth \
 192.168.175.130:5000/2404/tokenizer:1.0.0
+```
+</details>
+
+
+
+<details>
+<summary>CI/CD</summary>
+1.runer安装预注册
+```
+下载存储库配置脚本并运行
+curl -L "https://packages.gitlab.com/install/repositories/runner/gitlab-runner/script.deb.sh" -o script.deb.sh
+sudo bash script.deb.sh
+```
+```
+安装runner
+sudo apt install gitlab-runner
+```
+```
+注册runner
+sudo gitlab-runner register
 ```
 </details>

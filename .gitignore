@@ -1,4 +1,3 @@
-kvstore/
 /11.4-ai-chat
 embedding/__pycache__/
 embedding/models/bge-small-zh-v1.5
