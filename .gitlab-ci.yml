@@ -62,12 +62,24 @@ build-services:
           - kvstore
           - openai-api-proxy
           - tokenizer
+          - kvstore-gateway
 
   script:
-    - if [ "$SERVICE" = "ai-chat-backend" ]; then cp -r ai-chat-web/dist ./ai-chat-backend/www; fi
+    - |
+      if [ "$SERVICE" = "ai-chat-backend" ]; then
+        test -f ai-chat-web/dist/index.html
+        rm -rf ./ai-chat-backend/www
+        mkdir -p ./ai-chat-backend/www
+        cp -a ai-chat-web/dist/. ./ai-chat-backend/www/
+      fi
+
     - |
       IMAGE_NAME="192.168.175.130:5000/chat/$SERVICE"
       CACHE_IMAGE="$IMAGE_NAME:buildcache-$CI_COMMIT_REF_SLUG"
+      BUILD_CONTEXT="./$SERVICE"
+      if [ "$SERVICE" = "kvstore-gateway" ]; then
+        BUILD_CONTEXT="./kvstore/gateway"
+      fi
 
       docker buildx create \
         --name ci-builder \
@@ -83,4 +95,4 @@ build-services:
         --cache-to "type=registry,ref=$CACHE_IMAGE,mode=max" \
         --tag "$IMAGE_NAME:$CI_COMMIT_SHA" \
         --push \
-        "./$SERVICE"
+        "$BUILD_CONTEXT"
