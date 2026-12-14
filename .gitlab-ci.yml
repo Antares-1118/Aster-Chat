@@ -66,14 +66,5 @@ build-services:
   script:
     - if [ "$SERVICE" = "ai-chat-backend" ]; then cp -r ai-chat-web/dist ./ai-chat-backend/www; fi
     - IMAGE_NAME="192.168.175.130:5000/chat/$SERVICE"
-    - |
-      if [ "$SERVICE" = "embedding" ]; then
-        docker build --pull \
-          --build-arg HTTP_PROXY=http://192.168.175.1:10809 \
-          --build-arg HTTPS_PROXY=http://192.168.175.1:10809 \
-          -t "$IMAGE_NAME:$CI_COMMIT_SHA" "./$SERVICE"
-      else
-        docker build --pull \
-          -t "$IMAGE_NAME:$CI_COMMIT_SHA" "./$SERVICE"
-      fi
+    - docker build --pull -t "$IMAGE_NAME:$CI_COMMIT_SHA" "./$SERVICE"
     - docker push "$IMAGE_NAME:$CI_COMMIT_SHA"
