@@ -10,7 +10,7 @@ ENV PATH="/opt/venv/bin:${PATH}"
 RUN python3 -m venv /opt/venv \
     && /opt/venv/bin/python -m pip install --no-cache-dir --upgrade \
     'pip==24.3.1' 'setuptools==75.6.0' 'wheel==0.45.1' \
-    --index-url https://pypi.org/simple
+    --index-url https://pypi.tuna.tsinghua.edu.cn/simple
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 HF_HOME=/app/model_cache \
     HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
@@ -19,11 +19,11 @@ ENV PYTHONUNBUFFERED=1 HF_HOME=/app/model_cache \
 # 普通依赖和构建依赖从 PyPI 获取，CPU 版安装包从附加的 PyTorch 源获取。
 # 显式指定 +cpu，避免 pip 选中 PyPI 上包含 CUDA 依赖的版本。
 RUN python3 -m pip install --no-cache-dir 'torch==2.5.1+cpu' \
-    --index-url https://mirrors.aliyun.com/pypi/simple/ \
-    --find-links https://mirrors.aliyun.com/pytorch-wheels/cpu/
+    --index-url https://pypi.tuna.tsinghua.edu.cn/simple \
+    --find-links https://download.pytorch.org/whl/cpu
 COPY requirements.txt ./
 RUN python3 -m pip install --no-cache-dir -r requirements.txt \
-    --index-url https://pypi.org/simple \
+    --index-url https://pypi.tuna.tsinghua.edu.cn/simple \
     && python3 -m pip check
 COPY main.py embedding.py ./
 # 构建上下文中必须包含模型目录，具体准备方式见 README。
