@@ -50,3 +50,9 @@ Stack 中的服务名为 `embedding`，聊天服务访问 `http://embedding:8001
 
 镜像内使用 `/opt/venv` 虚拟环境，并固定 pip 24.3.1、setuptools 75.6.0 和 wheel 0.45.1。
 依赖安装完成后执行 `pip check`，避免使用 Ubuntu 系统自带的旧版 pip 解析项目依赖。
+
+Docker 构建固定安装 `torch==2.5.1+cpu`：普通依赖使用清华 PyPI 镜像，
+CPU wheel 使用 `--find-links https://download.pytorch.org/whl/cpu/torch/`。
+`--find-links` 只读取页面上的安装包链接，不会递归进入子目录，因此不能写成
+`https://download.pytorch.org/whl/cpu`，否则会找不到 `+cpu` 版本。
+构建节点仍需能够访问 PyTorch 下载站点；升级 pip 不能修复索引地址错误。
