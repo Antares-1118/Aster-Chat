@@ -81,11 +81,15 @@ build-services:
         BUILD_CONTEXT="./kvstore/gateway"
       fi
 
+      docker context create ci-dind \
+        --docker "host=$DOCKER_HOST,ca=$DOCKER_CERT_PATH/ca.pem,cert=$DOCKER_CERT_PATH/cert.pem,key=$DOCKER_CERT_PATH/key.pem"
+
       docker buildx create \
         --name ci-builder \
         --driver docker-container \
         --buildkitd-config ci/buildkitd.toml \
-        --use
+        --use \
+        ci-dind
 
       docker buildx inspect --bootstrap
 
