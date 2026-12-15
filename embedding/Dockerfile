@@ -16,11 +16,12 @@ ENV PYTHONUNBUFFERED=1 HF_HOME=/app/model_cache \
     HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
     EMBEDDING_MODEL_PATH=/app/models/bge-small-zh-v1.5 \
     EMBEDDING_MODEL_ID=bge-small-zh-v1.5 EMBEDDING_DIMENSION=512
-# 普通依赖和构建依赖从 PyPI 获取，CPU 版安装包从附加的 PyTorch 源获取。
+# 普通依赖和构建依赖从清华源获取，CPU wheel 从 PyTorch 的 torch 包页面获取。
+# --find-links 不递归遍历索引，必须指向直接列出 wheel 的 /cpu/torch/ 页面。
 # 显式指定 +cpu，避免 pip 选中 PyPI 上包含 CUDA 依赖的版本。
 RUN python3 -m pip install --no-cache-dir 'torch==2.5.1+cpu' \
     --index-url https://pypi.tuna.tsinghua.edu.cn/simple \
-    --find-links https://download.pytorch.org/whl/cpu
+    --find-links https://download.pytorch.org/whl/cpu/torch/
 COPY requirements.txt ./
 RUN python3 -m pip install --no-cache-dir -r requirements.txt \
     --index-url https://pypi.tuna.tsinghua.edu.cn/simple \
