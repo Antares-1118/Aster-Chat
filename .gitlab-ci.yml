@@ -4,7 +4,7 @@ stages:
 
 build-web:
   stage: prepare
-  image: quay.io/0voice/node:22.18.0
+  image: 192.168.175.130:5000/quay.io/0voice/node:22.18.0
   tags:
     - ai-assistant-docker
   services: []
