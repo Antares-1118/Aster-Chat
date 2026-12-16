@@ -322,7 +322,7 @@ func setTokenStats(stream proto.Chat_ChatCompletionStreamServer, consumed, saved
 
 // 检索失败时回退到大模型；向量对应的问答记录不存在时不复用答案。
 func (s *chatService) findRecord(ctx context.Context, question string, keywords []string) *data.ChatRecord {
-	if len(keywords) == 0 || s.config.Judge.URL == "" {
+	if len(keywords) == 0 {
 		return nil
 	}
 	hits, err := s.vectorData.QueryData(ctx, map[string][]string{"keywords": {strings.Join(keywords, ",")}})
@@ -363,12 +363,26 @@ func (s *chatService) findRecord(ctx context.Context, question string, keywords 
 	if len(candidates) == 0 {
 		return nil
 	}
+	// 语义 judge 不可用时，回退到旧的关键词向量召回逻辑。关键词已经由
+	// keywords 服务提取并按同义词表归一化；仅接受严格大于 0.99 的结果。
+	fallbackByKeywordSimilarity := func() *data.ChatRecord {
+		for _, hit := range hits {
+			if hit.Score > 0.99 && records[hit.ID] != nil {
+				s.log.InfoF("cache_keyword_fallback id=%s score=%.6f", hit.ID, hit.Score)
+				return records[hit.ID]
+			}
+		}
+		return nil
+	}
+	if s.config.Judge.URL == "" {
+		return fallbackByKeywordSimilarity()
+	}
 	requestID := uuid.New().String()
 	s.log.InfoF("cache_judge request=%s candidates=%d", requestID, len(candidates))
 	body, err := json.Marshal(map[string]interface{}{"question": question, "candidates": candidates})
 	if err != nil {
 		s.log.Error(err)
-		return nil
+		return fallbackByKeywordSimilarity()
 	}
 	timeout := s.config.Judge.Timeout
 	if timeout <= 0 {
@@ -379,26 +393,26 @@ func (s *chatService) findRecord(ctx context.Context, question string, keywords 
 	req, err := http.NewRequestWithContext(judgeCtx, http.MethodPost, strings.TrimRight(s.config.Judge.URL, "/")+"/judge", bytes.NewReader(body))
 	if err != nil {
 		s.log.Error(err)
-		return nil
+		return fallbackByKeywordSimilarity()
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Request-ID", requestID)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		s.log.Error(err)
-		return nil
+		return fallbackByKeywordSimilarity()
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		s.log.Error(fmt.Errorf("judge HTTP status %d", resp.StatusCode))
-		return nil
+		return fallbackByKeywordSimilarity()
 	}
 	var result struct {
 		ID *string `json:"selected_id"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&result); err != nil {
 		s.log.Error(err)
-		return nil
+		return fallbackByKeywordSimilarity()
 	}
 	if result.ID == nil {
 		s.log.InfoF("cache_judge request=%s rejected; fallback to public model", requestID)

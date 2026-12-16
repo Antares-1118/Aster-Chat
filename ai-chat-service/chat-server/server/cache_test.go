@@ -25,11 +25,44 @@ func (cacheVectors) QueryData(context.Context, map[string][]string) ([]vector.Se
 	return []vector.SearchHit{{ID: "1", Score: .98}, {ID: "2", Score: .9}, {ID: "3", Score: .8}}, nil
 }
 
+type highSimilarityVectors struct{ cacheVectors }
+
+func (highSimilarityVectors) QueryData(context.Context, map[string][]string) ([]vector.SearchHit, error) {
+	return []vector.SearchHit{{ID: "1", Score: .995}}, nil
+}
+
 type cacheRecords struct{}
 
 func (cacheRecords) Add(*data.ChatRecord) error { return nil }
 func (cacheRecords) GetById(id int64) (*data.ChatRecord, error) {
 	return &data.ChatRecord{ID: id, UserMsg: "old", AIMsg: fmt.Sprintf("answer %d", id)}, nil
+}
+
+func TestJudgeUnavailableFallsBackToHighSimilarityKeywordMatch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer server.Close()
+	cfg := &config.Config{}
+	cfg.Judge.URL = server.URL
+	s := &chatService{config: cfg, log: cacheLog{}, data: cacheRecords{}, vectorData: highSimilarityVectors{}}
+	got := s.findRecord(context.Background(), "new question", []string{"keyword"})
+	if got == nil || got.ID != 1 {
+		t.Fatalf("expected keyword fallback record 1, got %+v", got)
+	}
+}
+
+func TestJudgeRejectionDoesNotFallBackToKeywordMatch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"selected_id":null}`)
+	}))
+	defer server.Close()
+	cfg := &config.Config{}
+	cfg.Judge.URL = server.URL
+	s := &chatService{config: cfg, log: cacheLog{}, data: cacheRecords{}, vectorData: highSimilarityVectors{}}
+	if got := s.findRecord(context.Background(), "new question", []string{"keyword"}); got != nil {
+		t.Fatalf("expected public-model fallback, got %+v", got)
+	}
 }
 func TestJudgeCacheSelection(t *testing.T) {
 	for _, tc := range []struct {

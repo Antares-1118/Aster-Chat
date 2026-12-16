@@ -2,15 +2,19 @@
 import argparse
 import json
 import os
-import re
 import time
 import logging
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
-PROMPT = '''判断候选答案是否直接、正确地回答当前问题。答案与问题无关、答非所问、不完整或不确定时判定为不通过。只输出 JSON：{"relevant":true/false,"complete":true/false,"correct":true/false,"evidence":"答案中的原文依据"}。'''
+PROMPT = '''你是严格的缓存问题等价性判定器。只比较“当前问题”和“缓存问题”，不要根据缓存答案推断或放宽判断。先在内部逐步判断，最后只输出 JSON，不能输出解释或思考过程。
 
+仅当两个问题要求得到同一份答案时，match 才为 true。措辞、语序、礼貌用语或缩写不同可以视为等价。
+
+任何明确约束不一致都必须为 false。
+
+最终只输出 JSON：{"match":true} 或 {"match":false}。'''
 
 def validate(payload):
     if not isinstance(payload, dict) or not isinstance(payload.get('question'), str) or not payload['question'].strip():
@@ -28,13 +32,14 @@ def validate(payload):
     return ids
 
 
-def judge_candidate(question, answer, url, model, timeout):
+def judge_candidate(question, candidate, url, model, timeout):
     body = {'model': model, 'temperature': 0, 'max_tokens': 256,
-            'chat_template_kwargs': {'enable_thinking': False},
-            'response_format': {'type': 'json_schema', 'json_schema': {'name': 'answer-verdict', 'schema': {'type': 'object', 'properties': {'relevant': {'type': 'boolean'}, 'complete': {'type': 'boolean'}, 'correct': {'type': 'boolean'}, 'evidence': {'type': 'string'}}, 'required': ['relevant', 'complete', 'correct', 'evidence'], 'additionalProperties': False}}},
+            'chat_template_kwargs': {'enable_thinking': True},
+            'response_format': {'type': 'json_schema', 'json_schema': {'name': 'answer-match', 'schema': {'type': 'object', 'properties': {'match': {'type': 'boolean'}}, 'required': ['match'], 'additionalProperties': False}}},
             'messages': [{'role': 'system', 'content': PROMPT},
                          {'role': 'user', 'content': json.dumps(
-                             {'question': question, 'answer': answer}, ensure_ascii=False)}]}
+                             {'current_question': question,
+                              'cached_question': candidate['question']}, ensure_ascii=False)}]}
     headers = {'Content-Type': 'application/json'}
     if os.environ.get('JUDGE_MODEL_API_KEY'):
         headers['Authorization'] = 'Bearer ' + os.environ['JUDGE_MODEL_API_KEY']
@@ -62,11 +67,8 @@ def judge_candidate(question, answer, url, model, timeout):
     if not isinstance(verdict, dict):
         logging.warning('judge rejected reason=invalid_verdict_type')
         return False
-    # 不能将 "true" 字符串、数字 1 或旧版 selected_id 当成通过。
-    if not all(verdict.get(key) is True for key in ('relevant', 'complete', 'correct')):
-        return False
-    evidence = verdict.get('evidence')
-    return isinstance(evidence, str) and bool(evidence.strip()) and evidence in answer
+    # 仅接受 JSON 布尔值 true，拒绝字符串 "true"、数字 1 等值。
+    return verdict.get('match') is True
 
 
 def select(payload, url, model, timeout):
@@ -77,7 +79,7 @@ def select(payload, url, model, timeout):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return None
-        accepted = judge_candidate(payload['question'], candidate['answer'], url, model, remaining)
+        accepted = judge_candidate(payload['question'], candidate, url, model, remaining)
         if accepted:
             return candidate['id']
     return None
