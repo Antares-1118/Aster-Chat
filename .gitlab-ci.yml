@@ -4,7 +4,7 @@ stages:
 
 build-web:
   stage: prepare
-  image: node:22-bookworm-slim
+  image: quay.io/0voice/node:22.18.0
   tags:
     - ai-assistant-docker
   services: []
@@ -33,12 +33,12 @@ build-web:
 
 build-services:
   stage: build
-  image: docker:27.5.1-cli
+  image: 192.168.175.130:5000/ci/docker:27.5.1-cli
   tags:
     - ai-assistant-docker
 
   services:
-    - name: docker:27.5.1-dind
+    - name: 192.168.175.130:5000/ci/docker:27.5.1-dind
       alias: docker
       command:
         - "--insecure-registry=192.168.175.130:5000"
