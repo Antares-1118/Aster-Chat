@@ -57,3 +57,7 @@ vectorDB:
   timeout: 30
   dimension: 512
   model: "bge-small-zh-v1.5"
+
+judge:
+  url: "http://10.188.65.172:8002"
+  timeout: 30

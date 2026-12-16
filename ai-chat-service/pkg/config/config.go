@@ -7,6 +7,10 @@ import (
 )
 
 type Config struct {
+	Judge struct {
+		URL     string `mapstructure:"url"`
+		Timeout int    `mapstructure:"timeout"`
+	} `mapstructure:"judge"`
 	Server struct {
 		IP          string
 		Port        int

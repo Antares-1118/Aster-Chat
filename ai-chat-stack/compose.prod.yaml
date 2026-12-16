@@ -13,7 +13,7 @@ services:
         order: start-first
     command: ["sh","-c","nuxt --port 3002 --module tokenizer.py --workers 2"]
   keywords:
-    image: 192.168.175.130:5000/chat/keywords:c59055c196815bcaca62e854da416308901364d1
+    image: 192.168.175.130:5000/chat/keywords:1.0.0
     deploy:
       mode: replicated
       replicas: 2
@@ -102,7 +102,7 @@ services:
       retries: 3
       start_period: 1s
     configs:
-      - source: chat-ai-chat-service-confv13
+      - source: chat-ai-chat-service-confv14
         target: /app/config.yaml
   ai-chat-backend:
     image: 192.168.175.130:5000/chat/ai-chat-backend:1.0.0
@@ -195,7 +195,7 @@ configs:
     file: ./configs/prod/sensitive.yaml
   chat-sensitive-dict:
     file: ./configs/prod/sensitive-dict.txt
-  chat-ai-chat-service-confv13:
+  chat-ai-chat-service-confv14:
     file: ./configs/prod/ai-chat-service.yaml
   chat-ai-chat-backend-confv10:
     file: ./configs/prod/ai-chat-backend.yaml

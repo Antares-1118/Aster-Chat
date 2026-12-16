@@ -8,6 +8,7 @@ import (
 	"ai-chat-service/pkg/log"
 	"ai-chat-service/proto"
 	"ai-chat-service/services/tokenizer"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"github.com/sashabaranov/go-openai"
 	"google.golang.org/grpc/metadata"
 	"io"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -54,7 +56,7 @@ func (s *chatService) ChatCompletion(ctx context.Context, in *proto.ChatCompleti
 		return res, nil
 	}
 	keywords := app.keywords(in)
-	if record := s.findRecord(ctx, keywords); record != nil {
+	if record := s.findRecord(ctx, in.Message, keywords); record != nil {
 		res := app.buildChatCompletionResponse(record.AIMsg)
 		go app.saveCachedContext(in.Id, in.Pid, in.Message, res.Id, record.AIMsg)
 		return res, nil
@@ -166,7 +168,7 @@ func (s *chatService) ChatCompletionStream(in *proto.ChatCompletionRequest, stre
 	}
 
 	keywords := app.keywords(in)
-	if cached := s.findRecord(stream.Context(), keywords); cached != nil {
+	if cached := s.findRecord(stream.Context(), in.Message, keywords); cached != nil {
 		record := cached.AIMsg
 		// 根据本次提示词和缓存答案，估算复用答案所节省的模型请求 token 数。
 		_, promptTokens, _, _, statsErr := app.buildChatCompletionRequest(in, false)
@@ -319,30 +321,92 @@ func setTokenStats(stream proto.Chat_ChatCompletionStreamServer, consumed, saved
 }
 
 // 检索失败时回退到大模型；向量对应的问答记录不存在时不复用答案。
-func (s *chatService) findRecord(ctx context.Context, keywords []string) *data.ChatRecord {
-	if len(keywords) == 0 {
+func (s *chatService) findRecord(ctx context.Context, question string, keywords []string) *data.ChatRecord {
+	if len(keywords) == 0 || s.config.Judge.URL == "" {
 		return nil
 	}
-	idStr, score, err := s.vectorData.QueryData(ctx, map[string][]string{"keywords": {strings.Join(keywords, ",")}})
+	hits, err := s.vectorData.QueryData(ctx, map[string][]string{"keywords": {strings.Join(keywords, ",")}})
 	if err != nil {
 		s.log.Error(err)
 		return nil
 	}
-	fmt.Printf("%f\n", score)
-	if !(score > 0.99) {
+	type candidate struct {
+		ID       string `json:"id"`
+		Question string `json:"question"`
+		Answer   string `json:"answer"`
+	}
+	candidates := []candidate{}
+	records := map[string]*data.ChatRecord{}
+	for _, hit := range hits {
+		if len(candidates) == 3 {
+			break
+		}
+		if _, exists := records[hit.ID]; exists {
+			continue
+		}
+		id, err := strconv.ParseInt(hit.ID, 10, 64)
+		if err != nil {
+			continue
+		}
+		record, err := s.data.GetById(id)
+		if err != nil {
+			s.log.Error(err)
+			continue
+		}
+		if record == nil || strings.TrimSpace(record.AIMsg) == "" {
+			continue
+		}
+		s.log.InfoF("cache_judge candidate id=%s score=%.6f", hit.ID, hit.Score)
+		records[hit.ID] = record
+		candidates = append(candidates, candidate{hit.ID, record.UserMsg, record.AIMsg})
+	}
+	if len(candidates) == 0 {
 		return nil
 	}
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	requestID := uuid.New().String()
+	s.log.InfoF("cache_judge request=%s candidates=%d", requestID, len(candidates))
+	body, err := json.Marshal(map[string]interface{}{"question": question, "candidates": candidates})
 	if err != nil {
 		s.log.Error(err)
 		return nil
 	}
-	record, err := s.data.GetById(id)
+	timeout := s.config.Judge.Timeout
+	if timeout <= 0 {
+		timeout = 30
+	}
+	judgeCtx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(judgeCtx, http.MethodPost, strings.TrimRight(s.config.Judge.URL, "/")+"/judge", bytes.NewReader(body))
 	if err != nil {
 		s.log.Error(err)
 		return nil
 	}
-	return record
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Request-ID", requestID)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		s.log.Error(err)
+		return nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		s.log.Error(fmt.Errorf("judge HTTP status %d", resp.StatusCode))
+		return nil
+	}
+	var result struct {
+		ID *string `json:"selected_id"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&result); err != nil {
+		s.log.Error(err)
+		return nil
+	}
+	if result.ID == nil {
+		s.log.InfoF("cache_judge request=%s rejected; fallback to public model", requestID)
+		return nil
+	}
+	s.log.InfoF("cache_judge request=%s selected_id=%s valid=%t", requestID, *result.ID, records[*result.ID] != nil)
+	// 仅使用本地已读取的原始答案，拒绝 judge 返回的候选之外的 ID。
+	return records[*result.ID]
 }
 
 func (s *chatService) saveRecord(record *data.ChatRecord) {

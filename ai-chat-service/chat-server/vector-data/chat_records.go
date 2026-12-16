@@ -17,9 +17,14 @@ type ChatRecord struct {
 	ID  string
 	KVs map[string]string
 }
+type SearchHit struct {
+	ID    string
+	Score float32
+}
+
 type IChatRecordsData interface {
 	UpsertData(context.Context, []*ChatRecord) error
-	QueryData(context.Context, map[string][]string) (string, float32, error)
+	QueryData(context.Context, map[string][]string) ([]SearchHit, error)
 }
 type chatRecordsData struct {
 	config  *config.Config
@@ -120,39 +125,45 @@ func (d *chatRecordsData) add(parent context.Context, record *ChatRecord) error 
 	// 写入失败且执行结果不明时，不自动重试。
 	return err
 }
-func (d *chatRecordsData) QueryData(parent context.Context, text map[string][]string) (string, float32, error) {
+func (d *chatRecordsData) QueryData(parent context.Context, text map[string][]string) ([]SearchHit, error) {
 	values := text["keywords"]
 	if len(values) != 1 || values[0] == "" {
-		return "", 0, nil
+		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(parent, d.timeout)
 	defer cancel()
 	vector, err := d.embed(ctx, values[0])
 	if err != nil {
-		return "", 0, err
+		return nil, err
 	}
-	reply, err := d.client.VectorSearch(ctx, &pb.VectorSearchRequest{Vector: vector, K: 1})
+	reply, err := d.client.VectorSearch(ctx, &pb.VectorSearchRequest{Vector: vector, K: 3})
 	if err != nil {
-		return "", 0, err
+		return nil, err
 	}
 	if len(reply.Hits) == 0 {
-		return "", 0, nil
+		return nil, nil
 	}
-	hit := reply.Hits[0]
-	if hit.Id == 0 || hit.Id > math.MaxInt64 || math.IsNaN(float64(hit.Distance)) || math.IsInf(float64(hit.Distance), 0) {
-		return "", 0, fmt.Errorf("invalid vector search result")
+	hits := make([]SearchHit, 0, 3)
+	for _, hit := range reply.Hits {
+		if len(hits) == 3 {
+			break
+		}
+		if hit.Id == 0 || hit.Id > math.MaxInt64 || math.IsNaN(float64(hit.Distance)) || math.IsInf(float64(hit.Distance), 0) {
+			return nil, fmt.Errorf("invalid vector search result")
+		}
+		var metadata map[string]string
+		if err := json.Unmarshal(hit.Value, &metadata); err != nil || metadata["embedding"] != d.config.VectorDB.Model {
+			return nil, fmt.Errorf("vector index embedding model mismatch; rebuild index")
+		}
+		// kvstore 的 cosine 模式先归一化向量，再返回 1 减去向量点积作为距离。
+		score := 1 - hit.Distance
+		if score > 1 {
+			score = 1
+		}
+		if score < -1 {
+			score = -1
+		}
+		hits = append(hits, SearchHit{ID: strconv.FormatUint(hit.Id, 10), Score: score})
 	}
-	var metadata map[string]string
-	if err := json.Unmarshal(hit.Value, &metadata); err != nil || metadata["embedding"] != d.config.VectorDB.Model {
-		return "", 0, fmt.Errorf("vector index embedding model mismatch; rebuild index")
-	}
-	// kvstore 的 cosine 模式先归一化向量，再返回 1 减去向量点积作为距离。
-	score := 1 - hit.Distance
-	if score > 1 {
-		score = 1
-	}
-	if score < -1 {
-		score = -1
-	}
-	return strconv.FormatUint(hit.Id, 10), score, nil
+	return hits, nil
 }

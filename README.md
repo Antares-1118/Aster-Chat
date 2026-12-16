@@ -84,17 +84,43 @@ docker build  --network=host \
 docker push 192.168.175.130:5000/chat/keywords:1.0.0
 
 ```
-## 使用compose.yaml一次性部署服务
+## 开发环境使用compose.yaml一次性部署服务
 ```
 cd ai-chat-stack
-docker stack deploy -c  compose.yaml ai-chat-stack                                              #部署服务
+docker stack deploy -c compose.yaml ai-chat-stack                                               #部署服务
 docker stack rm ai-chat-stack                                                                   #移除服务
 docker service update --image 192.168.175.130:5000/chat/service --force ai-chat-stack_service   #更新服务
 ```
+## 生产环境部署
+1. 把项目整个 ai-chat-stack/ 目录复制到生产机
 
+2. 在 /etc/docker/daemon.json 中合并以下字段，保留已有字段：
+```
+{
+  "insecure-registries": ["192.168.175.130:5000"]
+}
+```
+执行:
+```
+sudo systemctl restart docker
+curl -fsS http://192.168.175.130:5000/v2/
+```
+3. 初始化并核对配置
+尚未加入 Swarm 时执行：
+docker swarm init --advertise-addr <生产机IP>
+docker node ls
 
+修改 compose.prod.yaml：
+  - 所有镜像标签改为已成功推送的版本；CI 产物使用完整提交 SHA。
+  - node.hostname 约束改为实际生产节点名。
+  - 核对 configs/prod/ 中的模型 API Key、上游地址和服务间访问令牌。
 
-
+4. 一次性启动
+```
+cd ai-chat-stack
+docker stack config -c compose.prod.yaml > /dev/null &&
+docker stack deploy -c compose.prod.yaml ai-chat-stack
+```
 
 <details>
 <summary>开发时环境搭建</summary>

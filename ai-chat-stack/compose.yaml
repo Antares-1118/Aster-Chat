@@ -102,7 +102,7 @@ services:
       retries: 3
       start_period: 1s
     configs:
-      - source: chat-ai-chat-service-confv13
+      - source: chat-ai-chat-service-confv15
         target: /app/config.yaml
   ai-chat-backend:
     image: 192.168.175.130:5000/chat/ai-chat-backend:1.0.0
@@ -195,7 +195,7 @@ configs:
     file: ./configs/sensitive.yaml
   chat-sensitive-dict:
     file: ./configs/sensitive-dict.txt
-  chat-ai-chat-service-confv13:
+  chat-ai-chat-service-confv15:
     file: ./configs/ai-chat-service.yaml
   chat-ai-chat-backend-confv10:
     file: ./configs/ai-chat-backend.yaml

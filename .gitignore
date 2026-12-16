@@ -4,3 +4,4 @@ embedding/chroma_db/*
 !embedding/chroma_db/.gitkeep
 ai-assistant/keywords/__pycache__
 kvstore/test/test_result
+*/__pycache__

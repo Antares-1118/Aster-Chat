@@ -87,7 +87,7 @@ build-services:
       docker buildx create \
         --name ci-builder \
         --driver docker-container \
-        --driver-opt image=192.168.175.130:5000/ci/buildkit:buildx-stable-1 \
+        --driver-opt image=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/moby/buildkit:buildx-stable-1 \
         --buildkitd-config ci/buildkitd.toml \
         --use \
         ci-dind
