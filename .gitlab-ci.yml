@@ -97,7 +97,7 @@ build-services:
       docker buildx build \
         --progress=plain \
         --cache-from "type=registry,ref=$CACHE_IMAGE" \
-        --cache-to "type=registry,ref=$CACHE_IMAGE,mode=max" \
+        --cache-to "type=registry,ref=$CACHE_IMAGE,mode=max,ignore-error=true" \
         --tag "$IMAGE_NAME:$CI_COMMIT_SHA" \
         --push \
         "$BUILD_CONTEXT"
