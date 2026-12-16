@@ -83,9 +83,6 @@ docker build  --network=host \
     -t 192.168.175.130:5000/chat/keywords:1.0.0 .
 docker push 192.168.175.130:5000/chat/keywords:1.0.0
 
-cd answer-judge
-docker build -t 192.168.175.130:5000/chat/answer-judge:1.0.0 .
-docker push 192.168.175.130:5000/chat/answer-judge:1.0.0
 ```
 ## 使用compose.yaml一次性部署服务
 ```
