@@ -182,7 +182,7 @@ services:
       test: ["CMD", "python3", "-c", "import socket; s=socket.create_connection(('127.0.0.1',6379),3); s.sendall(b'*2\\r\\n$$3\\r\\nGET\\r\\n$$10\\r\\n__health__\\r\\n'); assert s.recv(128).startswith(b'$$')"]
       interval: 10s
       timeout: 5s
-      retries: 3
+      retries: 4
       start_period: 30s
     configs:
       - source: chat-ai-kvstore-confv3
