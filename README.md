@@ -1,4 +1,10 @@
-# Ai-Assistant
+# Aster Chat
+
+Aster Chat 是一套面向生产部署的智能对话平台，提供从 Web 聊天、上下文管理到模型调用、语义检索和数据缓存的完整链路。项目采用前后端分离与微服务架构，支持普通及流式对话、Markdown 与代码渲染、会话管理、敏感词检测、Token 用量统计，以及基于向量相似度的历史问答复用。
+
+系统由聊天前端、HTTP 后端、gRPC 聊天服务、Embedding 向量服务、KV 缓存、关键词过滤、Tokenizer 和模型 API 代理等组件组成，并提供 Docker 镜像构建与 Docker Swarm 集群部署配置。通过缓存和语义检索减少重复模型调用，在保留对话体验的同时降低延迟与模型成本；同时支持 Mock API，便于本地开发和联调。
+
+主要调用链为：`ai-chat-web → ai-chat-backend → ai-chat-service`。聊天服务会先完成输入校验、上下文组织和历史问答检索；命中相似问答时直接复用结果，未命中时调用上游大模型，并保存会话上下文、问答记录及问题向量。
 
 ## 服务功能概览
 
@@ -23,10 +29,10 @@ Token 统计：流式回答返回本次消耗和缓存节省量；缓存命中�
 
 配套基础设施：**Registry** 存放部署镜像。
 
-# 服务部署
+## 服务部署
 将各服务打包成docker镜像后, 推送至注册中心, 通过 ai-chat-stack/compose.yaml 统一部署
 
-## 注册中心
+### 注册中心
 1.docker镜像拉取
 ```
 docker pull swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/registry:2
@@ -39,7 +45,7 @@ docker run -d -p 5000:5000 --restart=always --name registry \
 registry:2
 ```
 
-## 构建核心服务docker镜像并推送至注册中心
+### 构建核心服务docker镜像并推送至注册中心
 ```
 cd tokenizer
 docker build -t 192.168.175.130:5000/chat/tokenizer:1.0.0 .
@@ -84,14 +90,14 @@ docker build  --network=host \
 docker push 192.168.175.130:5000/chat/keywords:1.0.0
 
 ```
-## 开发环境使用compose.yaml一次性部署服务
+### 开发环境使用compose.yaml一次性部署服务
 ```
 cd ai-chat-stack
 docker stack deploy -c compose.yaml ai-chat-stack                                               #部署服务
 docker stack rm ai-chat-stack                                                                   #移除服务
 docker service update --image 192.168.175.130:5000/chat/service --force ai-chat-stack_service   #更新服务
 ```
-## 生产环境部署
+### 生产环境部署
 1. 把项目整个 ai-chat-stack/ 目录复制到生产机
 
 2. 在 /etc/docker/daemon.json 中合并以下字段，保留已有字段：
