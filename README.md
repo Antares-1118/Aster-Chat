@@ -1,10 +1,6 @@
-# Aster Chat
+# AI Assistant
 
-Aster Chat 是一套面向生产部署的智能对话平台，提供从 Web 聊天、上下文管理到模型调用、语义检索和数据缓存的完整链路。项目采用前后端分离与微服务架构，支持普通及流式对话、Markdown 与代码渲染、会话管理、敏感词检测、Token 用量统计，以及基于向量相似度的历史问答复用。
-
-系统由聊天前端、HTTP 后端、gRPC 聊天服务、Embedding 向量服务、KV 缓存、关键词过滤、Tokenizer 和模型 API 代理等组件组成，并提供 Docker 镜像构建与 Docker Swarm 集群部署配置。通过缓存和语义检索减少重复模型调用，在保留对话体验的同时降低延迟与模型成本；同时支持 Mock API，便于本地开发和联调。
-
-主要调用链为：`ai-chat-web → ai-chat-backend → ai-chat-service`。聊天服务会先完成输入校验、上下文组织和历史问答检索；命中相似问答时直接复用结果，未命中时调用上游大模型，并保存会话上下文、问答记录及问题向量。
+面向技术学习场景的 AI 问答助手，采用 Vue 3 前端、Go HTTP / gRPC 服务与独立 Python 文本处理服务。支持流式回答、会话上下文、敏感词检测、关键词归一化，以及基于历史问答的向量检索和答案复用。
 
 ## 服务功能概览
 
@@ -26,8 +22,6 @@ Aster Chat 是一套面向生产部署的智能对话平台，提供从 Web 聊�
 存储分工：`embedding` 只生成向量；问答 JSON、会话上下文和向量索引均保存在 kvstore。模型文件随 embedding 镜像部署。
 
 Token 统计：流式回答返回本次消耗和缓存节省量；缓存命中时模型消耗为 0。前端按路由中的会话 `uuid` 汇总该会话当前保留的 AI 回复，删除、清空或重新生成回复会改变累计值；该统计不是模型供应商的实际账单。
-
-配套基础设施：**Registry** 存放部署镜像。
 
 ## 服务部署
 将各服务打包成docker镜像后, 推送至注册中心, 通过 ai-chat-stack/compose.yaml 统一部署
@@ -75,17 +69,18 @@ cd kvstore/gateway
 docker build -t 192.168.175.130:5000/chat/kvstore-gateway:1.0.0 .
 docker push 192.168.175.130:5000/chat/kvstore-gateway:1.0.0
 
+#建议使用代理加载依赖
 cd embedding
 docker build --network=host \
-    --build-arg HTTP_PROXY=http://192.168.175.1:10809 \
-    --build-arg HTTPS_PROXY=http://192.168.175.1:10809 \
+    --build-arg HTTP_PROXY=http://x.x.x.x:x \
+    --build-arg HTTPS_PROXY=http://x.x.x.x:x \
     -t 192.168.175.130:5000/chat/embedding:1.0.0 .
 docker push 192.168.175.130:5000/chat/embedding:1.0.0
 
 cd keywords
 docker build  --network=host \
-    --build-arg HTTP_PROXY=http://192.168.175.1:10809 \
-    --build-arg HTTPS_PROXY=http://192.168.175.1:10809 \
+    --build-arg HTTP_PROXY=http://x.x.x.x:x \
+    --build-arg HTTPS_PROXY=http://x.x.x.x:x \
     -t 192.168.175.130:5000/chat/keywords:1.0.0 .
 docker push 192.168.175.130:5000/chat/keywords:1.0.0
 
@@ -127,108 +122,3 @@ cd ai-chat-stack
 docker stack config -c compose.prod.yaml > /dev/null &&
 docker stack deploy -c compose.prod.yaml ai-chat-stack
 ```
-
-<details>
-<summary>开发时环境搭建</summary>
-# keywords-filter环境搭建
-
-1.下载protoc编译器
-```
-https://github.com/protocolbuffers/protobuf/releases?page=11#release-v22.0
-下载并解压完成后, 添加bin文件夹到用户环境变量的Path
-```
-2.protoc插件安装以支持go语言
-```
-go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.28                           #用于支持编译message
-go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.2                           #用于支持编译service
-```
-3.编译.proto文件
-```
-protoc.exe --go_out=. --go_opt paths=source_relative .\proto\filter.proto               #编译message, --go_out= 控制输出目录, --go_opt 控制生成文件的路径格式
-protoc.exe --go-grpc_out=. --go-grpc_opt paths=source_relative .\proto\filter.proto     #编译service
-go mod tidy                                                                             #对齐依赖
-```
-4.引入sensitive敏感词探测模块(基于go语言开发)
-```
-go get github.com/importcjj/sensitive
-```
-5.引入日志模块
-```
-go get github.com/sirupsen/logrus
-```
-
-# keywords-filter服务启动方法
-```
-1.初始化敏感词字典
-go run .\filter-server\main.go --format --dict <dict path> #--dict指定字典位置,默认使用\filter\dict.txt
-
-2.启动服务
-go run .\filter-server\main.go  --config <config> --dict <dict path> #--config指定配置文件位置,默认\filter\dev.config.yaml
-```
-
-# ai-chat-service环境搭建
-1.编译.proto文件
-```
-protoc.exe --go_out=. --go_opt paths=source_relative .\proto\chat.proto               #编译message
-protoc.exe --go-grpc_out=. --go-grpc_opt paths=source_relative .\proto\chat.proto     #编译service
-go mod tidy                                                                             #对齐依赖
-```
-
-# 如何实现一个grpc服务
-以FilterService为例:
-1. 定义协议：在 .proto 中声明 Filter 服务和请求、响应。
-2. 生成代码：生成 proto.FilterServer 接口等 Go 代码。
-3. 写过滤功能：定义 filter.IFilter，并实现敏感词过滤。
-4. 定义服务结构体：filterService 持有一个 filter.IFilter 字段。
-5. 实现服务方法：为 *filterService 实现 Validate、FindAll 等接口要求的方法。
-6. 写 NewFilterService：接收过滤实例，创建结构体，以 proto.FilterServer 类型返回。
-7. 在 main 中组装：初始化过滤器 → 调用 NewFilterService → 注册到 gRPC
-
-
-# 开源chat后端
-1.下载后端代码
-```
-git clone https://github.com/Arvintian/chatgpt-web.git
-```
-
-# web前端
-编译
-```
-cd ai-chat-web
-pnpm bootstrap
-pnpm run build-only #打包构建
-```
-
-# tokenizer
-1.镜像构建
-```
-sudo docker build -t 192.168.175.130:5000/2404/tokenizer:1.0.0 .
-```
-2.服务启动
-```
-docker service create --name 2404-tokenizer \
--p 3002:3002 --replicas 2 \
---with-registry-auth \
-192.168.175.130:5000/2404/tokenizer:1.0.0
-```
-</details>
-
-
-
-<details>
-<summary>CI/CD</summary>
-1.runer安装预注册
-```
-下载存储库配置脚本并运行
-curl -L "https://packages.gitlab.com/install/repositories/runner/gitlab-runner/script.deb.sh" -o script.deb.sh
-sudo bash script.deb.sh
-```
-```
-安装runner
-sudo apt install gitlab-runner
-```
-```
-注册runner
-sudo gitlab-runner register
-```
-</details>
