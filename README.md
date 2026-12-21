@@ -10,18 +10,15 @@
 | `ai-chat-backend` | 面向浏览器的 HTTP 后端，通过 gRPC 调用聊天服务，将流式回答、回答来源和 Token 统计传给前端，并提供配置和健康检查等接口。 |
 | `ai-chat-service` | 核心 gRPC 聊天服务，支持普通及流式回答；执行敏感词检查、组织上下文、控制 Token 预算，先检索历史问答缓存，未命中时调用模型，并保存上下文、问答及问题向量。 |
 | `embedding` | 基于 FastAPI 和 BGE 模型的独立向量生成服务；`POST /embed` 接收文本并返回向量，存储和检索由 kvstore 负责。 |
-| `kvstore` | 提供高速内存 KV 缓存, 支持持久化，供聊天服务保存会话上下文及“问题原文 → 回答”缓存；与向量检索配合复用历史答案。 |
-| `keywords-filter` | 基于词典提供 gRPC 文本校验和关键词查找；当前 Stack 部署为 `sensitive`，用于聊天前的敏感词检查，未单独部署 `keywords` 服务。 |
+| `answer-judge` | 基于 Python 的本地缓存问题等价性判定服务；`POST /judge` 接收当前问题和 1～3 条候选问答，通过 OpenAI 兼容模型接口逐条比较当前问题与缓存问题，仅在两者要求同一份答案时返回首个匹配候选的 `selected_id`，无匹配时返回 `null`；判定不使用缓存答案。 |
+| `kestrel` | 提供高速内存 KV 缓存, 支持持久化，供聊天服务保存会话上下文及“问题原文 → 回答”缓存；与向量检索配合复用历史答案。 |
+| `filter` | 基于词典提供 gRPC 文本校验和关键词查找；当前 Stack 部署为 `sensitive`，用于聊天前的敏感词检查，未单独部署 `keywords` 服务。 |
 | `tokenizer` | 基于 Python 和 tiktoken 提供 HTTP Token 估算接口，用于上下文预算、回答消耗和缓存节省量统计；支持当前配置的 `deepseek-flash`，统计为本地估算值。 |
 | `openai-api-proxy` | 模型 API 中转服务，转发 `/v1/*` 请求，验证访问令牌、随机选择上游 API Key，并按每实例每秒 10 个令牌、桶容量 10 限流；对 DeepSeek 官方上游的聊天请求加入 `thinking.type=disabled`，关闭思考模式。 |
 | `mock-openai-api` | 模拟 OpenAI 聊天接口，从预设文本中随机返回普通或流式响应，用于本地联调，无需调用真实模型。 |
 | `ai-chat-stack` | Docker Swarm 统一部署目录，包含服务配置、副本数、健康检查、滚动更新和向量数据挂载；当前各服务的重启策略为 `condition: none`。 |
 
-主要调用链：`ai-chat-web → ai-chat-backend → ai-chat-service`。聊天服务通过 `sensitive` 检查输入、`keywords` 提取关键词，再调用 `embedding` 生成向量，通过 gRPC 网关查询 kvstore；相似度大于 0.99 且问答记录存在时复用历史回答，否则调用大模型。
-
-存储分工：`embedding` 只生成向量；问答 JSON、会话上下文和向量索引均保存在 kvstore。模型文件随 embedding 镜像部署。
-
-Token 统计：流式回答返回本次消耗和缓存节省量；缓存命中时模型消耗为 0。前端按路由中的会话 `uuid` 汇总该会话当前保留的 AI 回复，删除、清空或重新生成回复会改变累计值；该统计不是模型供应商的实际账单。
+主要调用链：`ai-chat-web → ai-chat-backend → ai-chat-service`。聊天服务通过 `sensitive` 检查输入、`keywords` 提取并归一化关键词，再调用 `embedding` 生成向量，通过 gRPC 网关查询 `kestrel`，读取最多 3 条有效候选问答；随后调用 `answer-judge → OpenAI 兼容模型接口`，逐条判定当前问题与缓存问题是否等价，命中时复用对应的历史答案，无匹配时调用大模型生成回答。未配置 `answer-judge` 或判定服务调用失败时，回退到关键词向量相似度规则，仅在相似度大于 0.99 且候选问答有效时复用，否则调用大模型。
 
 ## 服务部署
 将各服务打包成docker镜像后, 推送至注册中心, 通过 ai-chat-stack/compose.yaml 统一部署
@@ -91,6 +88,11 @@ cd ai-chat-stack
 docker stack deploy -c compose.yaml ai-chat-stack                                               #部署服务
 docker stack rm ai-chat-stack                                                                   #移除服务
 docker service update --image 192.168.175.130:5000/chat/service --force ai-chat-stack_service   #更新服务
+python3 answer-judge/server.py \                                                                #启动answer-judge服务
+    --host 0.0.0.0 \
+    --port 8002 \
+    --model-url http://127.0.0.1:8000/v1 \
+    --model Qwen/Qwen3.5
 ```
 ### 生产环境部署
 1. 把项目整个 ai-chat-stack/ 目录复制到生产机
@@ -119,6 +121,11 @@ docker node ls
 4. 一次性启动
 ```
 cd ai-chat-stack
-docker stack config -c compose.prod.yaml > /dev/null &&
-docker stack deploy -c compose.prod.yaml ai-chat-stack
+docker stack config -c compose.prod.yaml > /dev/null && 
+docker stack deploy -c compose.prod.yaml ai-chat-stack                #启动Aster Chat服务
+python3 answer-judge/server.py \                                      #启动answer-judge服务
+    --host 0.0.0.0 \
+    --port 8002 \
+    --model-url http://127.0.0.1:8000/v1 \
+    --model Qwen/Qwen3.5
 ```
