@@ -6,9 +6,9 @@ http:
 chat:
   # openai key
   api_keys:
-  - "sk-71a01267b7c2485784719fc54d77e8de"
+  - "yourkeys"
   # 接口地址
-  base_url: "https://api.deepseek.com"
+  base_url: "https://https://yoururl"
 log:
   # panic,fatal,error,warn,warning,info,debug,trace
   level: "info"

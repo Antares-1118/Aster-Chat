@@ -1,4 +1,4 @@
-// db 包管理可供并发调用的共享 kvstore gRPC 连接。
+// db 包管理可供并发调用的共享 kestrel gRPC 连接。
 package db
 
 import (

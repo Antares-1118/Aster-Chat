@@ -37,12 +37,12 @@ chat:
   # 上下文消息条数
   context_len: 4
 redis:
-  host: "kvstore"
+  host: "kestrel"
   port: 6379
   pwd: ""
 dependOn:
   db:
-    address: "kvstore-gateway:50051"
+    address: "kestrel-gateway:50051"
   sensitive:
     address: "sensitive:50051"
     accessToken: "iojaeohgiojaeohgiojaeohgiojaeohg"

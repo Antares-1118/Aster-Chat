@@ -6,9 +6,9 @@ http:
 chat:
   # openai key
   api_keys:
-  - "sk-b19676805dee4b2c73cea74d9e6eeb4152eb20b1ce762cf4610879fff912996c"
+  - "yourkeys"
   # 接口地址
-  base_url: "https://www.wujie-api.com"
+  base_url: "https://yoururl"
 log:
   # panic,fatal,error,warn,warning,info,debug,trace
   level: "info"

@@ -39,7 +39,7 @@ func main() {
 	logger.SetLevel(cnf.Log.Level)
 	log.SetOutput(log.GetRotateWriter(cnf.Log.LogPath))
 	log.SetPrintCaller(true)
-	// 普通 KV、会话上下文和向量共用 kvstore 网关。
+	// 普通 KV、会话上下文和向量共用 kestrel 网关。
 	conn, err := db.Init(cnf.DependOn.Db.Address)
 	if err != nil {
 		log.Fatal(err)

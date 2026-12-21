@@ -34,7 +34,7 @@ services:
       - source: chat-keywords-conf
         target: /app/config.yaml
   sensitive:
-    image: 192.168.175.130:5000/chat/keywords-filter:1.0.0
+    image: 192.168.175.130:5000/chat/filter:1.0.0
     deploy:
       mode: replicated
       replicas: 2
@@ -45,7 +45,7 @@ services:
       rollback_config:
         parallelism: 2
         order: start-first
-    entrypoint: ["./keywords-filter"]
+    entrypoint: ["./filter"]
     command: ["--config=config.yaml","--dict=dict.txt"]
     healthcheck:
       test: ["CMD", "grpc_health_probe","-addr=127.0.0.1:50051"]
@@ -154,15 +154,15 @@ services:
     configs:
       - source: chat-ai-openai-api-proxy-conf
         target: /app/config.yaml
-  kvstore-gateway:
-    image: 192.168.175.130:5000/chat/kvstore-gateway:1.0.0
-    command: ["--listen", "0.0.0.0:50051", "--host", "kvstore", "--port", "6379"]
+  kestrel-gateway:
+    image: 192.168.175.130:5000/chat/kestrel-gateway:1.0.0
+    command: ["--listen", "0.0.0.0:50051", "--host", "kestrel", "--port", "6379"]
     deploy:
       replicas: 1
       restart_policy:
         condition: on-failure
-  kvstore:
-    image: 192.168.175.130:5000/chat/kvstore:1.0.0
+  kestrel:
+    image: 192.168.175.130:5000/chat/kestrel:1.0.0
     deploy:
       replicas: 1
       placement:
@@ -175,7 +175,7 @@ services:
         parallelism: 1
         order: stop-first
     volumes:
-      - kvstore-data:/data
+      - kestrel-data:/data
     command: ["/app/config.ini"]
     stop_grace_period: 30s
     healthcheck:
@@ -185,7 +185,7 @@ services:
       retries: 4
       start_period: 30s
     configs:
-      - source: chat-ai-kvstore-confv3
+      - source: chat-ai-kestrel-confv3
         target: /app/config.ini
 
 configs: 
@@ -201,9 +201,10 @@ configs:
     file: ./configs/ai-chat-backend.yaml
   chat-ai-openai-api-proxy-conf:
     file: ./configs/openai-api-proxy.yaml
-  chat-ai-kvstore-confv3:
-    file: ./configs/kvstore.ini
+  chat-ai-kestrel-confv3:
+    file: ./configs/kestrel.ini
 volumes:
-  kvstore-data:
+  kestrel-data:
+    name: ai-chat-stack_kvstore-data
   embedding-model-cache:
     name: ai-chat-stack_vecdb-model-cache

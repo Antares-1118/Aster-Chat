@@ -1,4 +1,4 @@
-"""仅负责生成向量；所有需要持久化的记录和向量均保存在 kvstore。"""
+"""仅负责生成向量；所有需要持久化的记录和向量均保存在 kestrel。"""
 import os
 from sentence_transformers import SentenceTransformer
 

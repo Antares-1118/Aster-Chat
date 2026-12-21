@@ -2,7 +2,7 @@
 
 独立的文本向量生成服务，使用 FastAPI 和 Sentence Transformers。
 模型默认从 `models/bge-small-zh-v1.5` 加载，输出 512 维归一化向量。
-服务不保存问答或向量索引；聊天服务通过 gRPC 网关将数据存入 kvstore。
+服务不保存问答或向量索引；聊天服务通过 gRPC 网关将数据存入 kestrel。
 
 ## 接口
 
@@ -28,7 +28,7 @@ python3 -m uvicorn main:app --host 0.0.0.0 --port 8001
 
 支持环境变量 `EMBEDDING_MODEL_PATH`、`EMBEDDING_MODEL_ID` 和
 `EMBEDDING_DIMENSION`。更换模型时，需要同步聊天服务的 `vectorDB.model`、
-`vectorDB.dimension` 与 kvstore 的 `vector_dim`，并重新建立向量索引。
+`vectorDB.dimension` 与 kestrel 的 `vector_dim`，并重新建立向量索引。
 
 ## Docker
 

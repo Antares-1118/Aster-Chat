@@ -58,11 +58,11 @@ build-services:
           - ai-chat-service
           - embedding
           - keywords
-          - keywords-filter
-          - kvstore
+          - filter
+          - kestrel
           - openai-api-proxy
           - tokenizer
-          - kvstore-gateway
+          - kestrel-gateway
 
   script:
     - |
@@ -77,8 +77,8 @@ build-services:
       IMAGE_NAME="192.168.175.130:5000/chat/$SERVICE"
       CACHE_IMAGE="$IMAGE_NAME:buildcache-$CI_COMMIT_REF_SLUG"
       BUILD_CONTEXT="./$SERVICE"
-      if [ "$SERVICE" = "kvstore-gateway" ]; then
-        BUILD_CONTEXT="./kvstore/gateway"
+      if [ "$SERVICE" = "kestrel-gateway" ]; then
+        BUILD_CONTEXT="./kestrel/gateway"
       fi
 
       docker context create ci-dind \

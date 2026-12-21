@@ -84,7 +84,7 @@ func (d *chatRecordsData) embed(ctx context.Context, text string) ([]float32, er
 	return reply.Vector, nil
 }
 
-// UpsertData 保留原接口名称；kvstore 实际上仅支持插入。
+// UpsertData 保留原接口名称；kestrel 实际上仅支持插入。
 // 已有记录的元数据相同时直接返回，保证重复建索引不会覆盖或删除数据。
 func (d *chatRecordsData) UpsertData(ctx context.Context, records []*ChatRecord) error {
 	for _, record := range records {
@@ -155,7 +155,7 @@ func (d *chatRecordsData) QueryData(parent context.Context, text map[string][]st
 		if err := json.Unmarshal(hit.Value, &metadata); err != nil || metadata["embedding"] != d.config.VectorDB.Model {
 			return nil, fmt.Errorf("vector index embedding model mismatch; rebuild index")
 		}
-		// kvstore 的 cosine 模式先归一化向量，再返回 1 减去向量点积作为距离。
+		// kestrel 的 cosine 模式先归一化向量，再返回 1 减去向量点积作为距离。
 		score := 1 - hit.Distance
 		if score > 1 {
 			score = 1
