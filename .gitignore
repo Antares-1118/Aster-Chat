@@ -5,3 +5,4 @@ embedding/chroma_db/*
 ai-assistant/keywords/__pycache__
 kestrel/test/test_result
 */__pycache__
+embedding/models/
